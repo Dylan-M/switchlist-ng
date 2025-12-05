@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -39,8 +40,14 @@ func InitDatabase() error {
 
 	DB = db
 
-	// Run schema
-	schema, err := os.ReadFile("internal/db/schema.sql")
+	// Run schema - get path relative to this file
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		return fmt.Errorf("failed to determine current file location")
+	}
+	schemaPath := filepath.Join(filepath.Dir(filename), "schema.sql")
+
+	schema, err := os.ReadFile(schemaPath)
 	if err != nil {
 		return fmt.Errorf("failed to read schema: %w", err)
 	}
@@ -139,7 +146,7 @@ func DeleteLayout(id string) error {
 // Train CRUD Operations
 func GetTrains(layoutID string) ([]*models.Train, error) {
 	rows, err := DB.Query(
-		"SELECT id, name, type FROM trains WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+		"SELECT id, name, train_type FROM trains WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
 		layoutID,
 	)
 	if err != nil {
@@ -175,7 +182,7 @@ func GetTrains(layoutID string) ([]*models.Train, error) {
 func GetTrain(id string) (*models.Train, error) {
 	train := &models.Train{}
 	err := DB.QueryRow(
-		"SELECT id, name, type FROM trains WHERE id = ? AND deleted_at IS NULL",
+		"SELECT id, name, train_type FROM trains WHERE id = ? AND deleted_at IS NULL",
 		id,
 	).Scan(&train.ID, &train.Name, &train.Type)
 	if err != nil {
@@ -201,7 +208,7 @@ func CreateTrain(layoutID, name string) (*models.Train, error) {
 	id := generateID()
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := DB.Exec(
-		"INSERT INTO trains (id, name, type, layout_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		"INSERT INTO trains (id, name, train_type, layout_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
 		id, name, "manifest", layoutID, now, now,
 	)
 	if err != nil {
@@ -213,7 +220,7 @@ func CreateTrain(layoutID, name string) (*models.Train, error) {
 func UpdateTrain(id, name string) (*models.Train, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	train := &models.Train{}
-	err := DB.QueryRow("SELECT id, type FROM trains WHERE id = ?", id).Scan(&train.ID, &train.Type)
+	err := DB.QueryRow("SELECT id, train_type FROM trains WHERE id = ?", id).Scan(&train.ID, &train.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -241,9 +248,10 @@ func DeleteTrain(id string) error {
 func AssignCarsToTrain(trainID string, carIDs []string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, carID := range carIDs {
+		id := generateID()
 		_, err := DB.Exec(
-			"UPDATE cars SET train_id = ?, updated_at = ? WHERE id = ?",
-			trainID, now, carID,
+			"INSERT INTO train_cars (id, train_id, car_id, created_at) VALUES (?, ?, ?, ?)",
+			id, trainID, carID, now,
 		)
 		if err != nil {
 			return err
@@ -255,7 +263,7 @@ func AssignCarsToTrain(trainID string, carIDs []string) error {
 // Car CRUD Operations
 func GetCars(layoutID string) ([]*models.Car, error) {
 	rows, err := DB.Query(
-		"SELECT id, number, type, owner, home_division, current_location_id FROM cars WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+		"SELECT id, number, car_type, owner, home, current_location FROM cars WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
 		layoutID,
 	)
 	if err != nil {
@@ -277,7 +285,7 @@ func GetCars(layoutID string) ([]*models.Car, error) {
 func GetCar(id string) (*models.Car, error) {
 	car := &models.Car{}
 	err := DB.QueryRow(
-		"SELECT id, number, type, owner, home_division, current_location_id FROM cars WHERE id = ? AND deleted_at IS NULL",
+		"SELECT id, number, car_type, owner, home, current_location FROM cars WHERE id = ? AND deleted_at IS NULL",
 		id,
 	).Scan(&car.ID, &car.Number, &car.Type, &car.Owner, &car.HomeDivision, &car.CurrentLocationID)
 	if err != nil {
@@ -286,12 +294,12 @@ func GetCar(id string) (*models.Car, error) {
 	return car, nil
 }
 
-func CreateCar(number, carType, owner, homeDivision, currentLocationID string) (*models.Car, error) {
+func CreateCar(layoutID, number, carType, owner, homeDivision, currentLocationID string) (*models.Car, error) {
 	id := generateID()
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := DB.Exec(
-		"INSERT INTO cars (id, number, type, owner, home_division, current_location_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		id, number, carType, owner, homeDivision, currentLocationID, now, now,
+		"INSERT INTO cars (id, layout_id, number, car_type, owner, home, current_location, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, layoutID, number, carType, owner, homeDivision, currentLocationID, now, now,
 	)
 	if err != nil {
 		return nil, err
@@ -309,7 +317,7 @@ func CreateCar(number, carType, owner, homeDivision, currentLocationID string) (
 func UpdateCar(id, number, carType, owner, homeDivision, currentLocationID string) (*models.Car, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := DB.Exec(
-		"UPDATE cars SET number = ?, type = ?, owner = ?, home_division = ?, current_location_id = ?, updated_at = ? WHERE id = ?",
+		"UPDATE cars SET number = ?, car_type = ?, owner = ?, home = ?, current_location = ?, updated_at = ? WHERE id = ?",
 		number, carType, owner, homeDivision, currentLocationID, now, id,
 	)
 	if err != nil {
@@ -511,4 +519,30 @@ func CreateCargo(layoutID, name, sourceID, destinationID, carTypeRequired string
 		CarTypeRequired: carTypeRequired,
 		CarsPerMonth:    carsPerMonth,
 	}, nil
+}
+
+// UpdatePlace updates an existing place
+func UpdatePlace(id, name, division string) (*models.Place, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := DB.Exec(
+		"UPDATE places SET name = ?, division = ?, updated_at = ? WHERE id = ?",
+		name, division, now, id,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return GetPlace(id)
+}
+
+// UpdateCargo updates an existing cargo
+func UpdateCargo(id, name, sourceID, destinationID, carTypeRequired string, carsPerMonth int) (*models.Cargo, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := DB.Exec(
+		"UPDATE cargos SET name = ?, source_id = ?, destination_id = ?, car_type_required = ?, cars_per_month = ?, updated_at = ? WHERE id = ?",
+		name, sourceID, destinationID, carTypeRequired, carsPerMonth, now, id,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return GetCargo(id)
 }

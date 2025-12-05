@@ -55,6 +55,10 @@ func main() {
 	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
 	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
 	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
+	// New Phase 7 endpoints
+	http.HandleFunc("/api/export/layout", handleExportLayout)
+	http.HandleFunc("/api/import/layout", handleImportLayout)
+	http.HandleFunc("/api/export/stats", handleExportStats)
 	http.HandleFunc("/health", handleHealth)
 
 	// Start server on all interfaces
@@ -186,6 +190,7 @@ func handleCreateCar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
+		LayoutID   string `json:"layout_id"`
 		Number     string `json:"number"`
 		Type       string `json:"type"`
 		Owner      string `json:"owner"`
@@ -197,7 +202,7 @@ func handleCreateCar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	car, err := carService.CreateCar(req.Number, req.Type, req.Owner, req.Home, req.IndustryID)
+	car, err := carService.CreateCar(req.LayoutID, req.Number, req.Type, req.Owner, req.Home, req.IndustryID)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Error creating car: %v", err), http.StatusInternalServerError)
 		return
@@ -380,4 +385,184 @@ func handleValidateLayout(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(result)
+}
+
+// Phase 7: Export/Import endpoints
+
+func handleExportLayout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		LayoutID          string   `json:"layout_id"`
+		IncludeTrains     bool     `json:"include_trains"`
+		IncludeCars       bool     `json:"include_cars"`
+		IncludeIndustries bool     `json:"include_industries"`
+		IncludePlaces     bool     `json:"include_places"`
+		IncludeCargos     bool     `json:"include_cargos"`
+		Compress          bool     `json:"compress"`
+		TrainIDs          []string `json:"train_ids"`
+		CarIDs            []string `json:"car_ids"`
+		Notes             string   `json:"notes"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if req.LayoutID == "" {
+		http.Error(w, "layout_id required", http.StatusBadRequest)
+		return
+	}
+
+	exporter := services.NewExporter()
+	opts := services.ExportOptions{
+		LayoutID:          req.LayoutID,
+		IncludeTrains:     req.IncludeTrains,
+		IncludeCars:       req.IncludeCars,
+		IncludeIndustries: req.IncludeIndustries,
+		IncludePlaces:     req.IncludePlaces,
+		IncludeCargos:     req.IncludeCargos,
+		Compress:          req.Compress,
+		TrainIDs:          req.TrainIDs,
+		CarIDs:            req.CarIDs,
+		Notes:             req.Notes,
+	}
+
+	data, err := exporter.ExportLayout(opts)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Error exporting layout: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/yaml")
+	if req.Compress {
+		w.Header().Set("Content-Type", "text/plain")
+	}
+	w.Header().Set("Content-Disposition", "attachment; filename=layout-export.yaml")
+	w.Write(data)
+}
+
+func handleImportLayout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		Data               []byte `json:"data"`
+		TargetLayoutID     string `json:"target_layout_id"`
+		ConflictResolution string `json:"conflict_resolution"`
+		ValidateIntegrity  bool   `json:"validate_integrity"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if req.TargetLayoutID == "" {
+		http.Error(w, "target_layout_id required", http.StatusBadRequest)
+		return
+	}
+
+	if len(req.Data) == 0 {
+		http.Error(w, "data required", http.StatusBadRequest)
+		return
+	}
+
+	importer := services.NewImporter()
+
+	// Parse export data
+	export, err := importer.ParseExportData(req.Data)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Error parsing export data: %v", err), http.StatusBadRequest)
+		return
+	}
+
+	// Validate before import
+	validationErrors := importer.ValidateImportData(export)
+	if len(validationErrors) > 0 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"errors": validationErrors,
+		})
+		return
+	}
+
+	// Convert conflict resolution string
+	conflictRes := services.ConflictMerge
+	if req.ConflictResolution == "replace" {
+		conflictRes = services.ConflictReplace
+	} else if req.ConflictResolution == "skip" {
+		conflictRes = services.ConflictSkip
+	}
+
+	// Import layout
+	opts := services.ImportOptions{
+		TargetLayoutID:     req.TargetLayoutID,
+		ConflictResolution: conflictRes,
+		ValidateIntegrity:  req.ValidateIntegrity,
+	}
+
+	result := importer.ImportLayout(export, opts)
+
+	w.Header().Set("Content-Type", "application/json")
+	if result.Success {
+		w.WriteHeader(http.StatusOK)
+	} else {
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	json.NewEncoder(w).Encode(result)
+}
+
+func handleExportStats(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		LayoutID          string `json:"layout_id"`
+		IncludeTrains     bool   `json:"include_trains"`
+		IncludeCars       bool   `json:"include_cars"`
+		IncludeIndustries bool   `json:"include_industries"`
+		IncludePlaces     bool   `json:"include_places"`
+		IncludeCargos     bool   `json:"include_cargos"`
+		Compress          bool   `json:"compress"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	if req.LayoutID == "" {
+		http.Error(w, "layout_id required", http.StatusBadRequest)
+		return
+	}
+
+	exporter := services.NewExporter()
+	opts := services.ExportOptions{
+		LayoutID:          req.LayoutID,
+		IncludeTrains:     req.IncludeTrains,
+		IncludeCars:       req.IncludeCars,
+		IncludeIndustries: req.IncludeIndustries,
+		IncludePlaces:     req.IncludePlaces,
+		IncludeCargos:     req.IncludeCargos,
+		Compress:          req.Compress,
+	}
+
+	stats, err := exporter.GetExportStatistics(opts)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Error getting export statistics: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stats)
 }

@@ -134,8 +134,8 @@ func (s *CarService) GetCar(id string) (*models.Car, error) {
 }
 
 // CreateCar creates a new car
-func (s *CarService) CreateCar(number, carType, owner, home, industryID string) (*models.Car, error) {
-	return db.CreateCar(number, carType, owner, home, industryID)
+func (s *CarService) CreateCar(layoutID, number, carType, owner, home, industryID string) (*models.Car, error) {
+	return db.CreateCar(layoutID, number, carType, owner, home, industryID)
 }
 
 // UpdateCar updates a car

@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS layouts (
     name TEXT NOT NULL UNIQUE,
     description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME
 );
 
 -- Industries
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS industries (
     abbr TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
     FOREIGN KEY (layout_id) REFERENCES layouts(id),
     UNIQUE(layout_id, abbr)
 );
@@ -41,6 +43,7 @@ CREATE TABLE IF NOT EXISTS cars (
     note TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
     FOREIGN KEY (layout_id) REFERENCES layouts(id),
     UNIQUE(layout_id, number)
 );
@@ -54,6 +57,7 @@ CREATE TABLE IF NOT EXISTS trains (
     description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
     FOREIGN KEY (layout_id) REFERENCES layouts(id)
 );
 
@@ -81,8 +85,41 @@ CREATE TABLE IF NOT EXISTS reports (
     FOREIGN KEY (train_id) REFERENCES trains(id)
 );
 
+-- Places (stations, towns, yards)
+CREATE TABLE IF NOT EXISTS places (
+    id TEXT PRIMARY KEY,
+    layout_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    division TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    FOREIGN KEY (layout_id) REFERENCES layouts(id),
+    UNIQUE(layout_id, name)
+);
+
+-- Cargos (loads, commodities)
+CREATE TABLE IF NOT EXISTS cargos (
+    id TEXT PRIMARY KEY,
+    layout_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    source_id TEXT,
+    destination_id TEXT,
+    car_type_required TEXT,
+    cars_per_month INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    FOREIGN KEY (layout_id) REFERENCES layouts(id),
+    FOREIGN KEY (source_id) REFERENCES places(id),
+    FOREIGN KEY (destination_id) REFERENCES places(id),
+    UNIQUE(layout_id, name)
+);
+
 -- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_industries_layout_id ON industries(layout_id);
 CREATE INDEX IF NOT EXISTS idx_cars_layout_id ON cars(layout_id);
 CREATE INDEX IF NOT EXISTS idx_trains_layout_id ON trains(layout_id);
 CREATE INDEX IF NOT EXISTS idx_train_cars_train_id ON train_cars(train_id);
+CREATE INDEX IF NOT EXISTS idx_places_layout_id ON places(layout_id);
+CREATE INDEX IF NOT EXISTS idx_cargos_layout_id ON cargos(layout_id);

@@ -1,50 +1,33 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { ChakraProvider, createSystem, defaultConfig } from '@chakra-ui/react';
+import { Provider } from 'react-redux';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { store } from './store/store';
+import { MainLayout } from './components/layout/MainLayout';
+import Dashboard from './pages/Dashboard';
+import Layouts from './pages/Layouts';
+import Trains from './pages/Trains';
+import Cars from './pages/Cars';
+import { Industries } from './pages/Industries';
+
+const system = createSystem(defaultConfig);
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
-
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
-
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+    <ChakraProvider value={system}>
+      <Provider store={store}>
+        <Router>
+          <MainLayout>
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/layouts" element={<Layouts />} />
+              <Route path="/trains" element={<Trains />} />
+              <Route path="/cars" element={<Cars />} />
+              <Route path="/industries" element={<Industries />} />
+            </Routes>
+          </MainLayout>
+        </Router>
+      </Provider>
+    </ChakraProvider>
   );
 }
 

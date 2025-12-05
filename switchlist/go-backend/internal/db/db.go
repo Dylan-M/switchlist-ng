@@ -255,7 +255,7 @@ func AssignCarsToTrain(trainID string, carIDs []string) error {
 // Car CRUD Operations
 func GetCars(layoutID string) ([]*models.Car, error) {
 	rows, err := DB.Query(
-		"SELECT id, number, type, owner, home, industry_id FROM cars WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+		"SELECT id, number, type, owner, home_division, current_location_id FROM cars WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
 		layoutID,
 	)
 	if err != nil {
@@ -266,7 +266,7 @@ func GetCars(layoutID string) ([]*models.Car, error) {
 	var cars []*models.Car
 	for rows.Next() {
 		car := &models.Car{}
-		if err := rows.Scan(&car.ID, &car.Number, &car.Type, &car.Owner, &car.Home, &car.IndustryID); err != nil {
+		if err := rows.Scan(&car.ID, &car.Number, &car.Type, &car.Owner, &car.HomeDivision, &car.CurrentLocationID); err != nil {
 			return nil, err
 		}
 		cars = append(cars, car)
@@ -277,51 +277,51 @@ func GetCars(layoutID string) ([]*models.Car, error) {
 func GetCar(id string) (*models.Car, error) {
 	car := &models.Car{}
 	err := DB.QueryRow(
-		"SELECT id, number, type, owner, home, industry_id FROM cars WHERE id = ? AND deleted_at IS NULL",
+		"SELECT id, number, type, owner, home_division, current_location_id FROM cars WHERE id = ? AND deleted_at IS NULL",
 		id,
-	).Scan(&car.ID, &car.Number, &car.Type, &car.Owner, &car.Home, &car.IndustryID)
+	).Scan(&car.ID, &car.Number, &car.Type, &car.Owner, &car.HomeDivision, &car.CurrentLocationID)
 	if err != nil {
 		return nil, err
 	}
 	return car, nil
 }
 
-func CreateCar(number, carType, owner, home, industryID string) (*models.Car, error) {
+func CreateCar(number, carType, owner, homeDivision, currentLocationID string) (*models.Car, error) {
 	id := generateID()
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := DB.Exec(
-		"INSERT INTO cars (id, number, type, owner, home, industry_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		id, number, carType, owner, home, industryID, now, now,
+		"INSERT INTO cars (id, number, type, owner, home_division, current_location_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		id, number, carType, owner, homeDivision, currentLocationID, now, now,
 	)
 	if err != nil {
 		return nil, err
 	}
 	return &models.Car{
-		ID:         id,
-		Number:     number,
-		Type:       carType,
-		Owner:      owner,
-		Home:       home,
-		IndustryID: industryID,
+		ID:                id,
+		Number:            number,
+		Type:              carType,
+		Owner:             owner,
+		HomeDivision:      homeDivision,
+		CurrentLocationID: currentLocationID,
 	}, nil
 }
 
-func UpdateCar(id, number, carType, owner, home, industryID string) (*models.Car, error) {
+func UpdateCar(id, number, carType, owner, homeDivision, currentLocationID string) (*models.Car, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := DB.Exec(
-		"UPDATE cars SET number = ?, type = ?, owner = ?, home = ?, industry_id = ?, updated_at = ? WHERE id = ?",
-		number, carType, owner, home, industryID, now, id,
+		"UPDATE cars SET number = ?, type = ?, owner = ?, home_division = ?, current_location_id = ?, updated_at = ? WHERE id = ?",
+		number, carType, owner, homeDivision, currentLocationID, now, id,
 	)
 	if err != nil {
 		return nil, err
 	}
 	return &models.Car{
-		ID:         id,
-		Number:     number,
-		Type:       carType,
-		Owner:      owner,
-		Home:       home,
-		IndustryID: industryID,
+		ID:                id,
+		Number:            number,
+		Type:              carType,
+		Owner:             owner,
+		HomeDivision:      homeDivision,
+		CurrentLocationID: currentLocationID,
 	}, nil
 }
 
@@ -400,4 +400,115 @@ func DeleteIndustry(id string) error {
 		now, id,
 	)
 	return err
+}
+
+// Place CRUD Operations
+func GetPlaces(layoutID string) ([]*models.Place, error) {
+	rows, err := DB.Query(
+		"SELECT id, name, division FROM places WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+		layoutID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var places []*models.Place
+	for rows.Next() {
+		place := &models.Place{}
+		if err := rows.Scan(&place.ID, &place.Name, &place.Division); err != nil {
+			return nil, err
+		}
+		place.Industries = []*models.Industry{}
+		place.Yards = []*models.Yard{}
+		places = append(places, place)
+	}
+	return places, nil
+}
+
+func GetPlace(id string) (*models.Place, error) {
+	place := &models.Place{}
+	err := DB.QueryRow(
+		"SELECT id, name, division FROM places WHERE id = ? AND deleted_at IS NULL",
+		id,
+	).Scan(&place.ID, &place.Name, &place.Division)
+	if err != nil {
+		return nil, err
+	}
+	place.Industries = []*models.Industry{}
+	place.Yards = []*models.Yard{}
+	return place, nil
+}
+
+func CreatePlace(layoutID, name, division string) (*models.Place, error) {
+	id := generateID()
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := DB.Exec(
+		"INSERT INTO places (id, name, division, layout_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		id, name, division, layoutID, now, now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &models.Place{
+		ID:         id,
+		Name:       name,
+		Division:   division,
+		Industries: []*models.Industry{},
+		Yards:      []*models.Yard{},
+	}, nil
+}
+
+// Cargo CRUD Operations
+func GetCargos(layoutID string) ([]*models.Cargo, error) {
+	rows, err := DB.Query(
+		"SELECT id, name, source_id, destination_id, car_type_required, cars_per_month FROM cargos WHERE layout_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+		layoutID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var cargos []*models.Cargo
+	for rows.Next() {
+		cargo := &models.Cargo{}
+		if err := rows.Scan(&cargo.ID, &cargo.Name, &cargo.SourceID, &cargo.DestinationID, &cargo.CarTypeRequired, &cargo.CarsPerMonth); err != nil {
+			return nil, err
+		}
+		cargos = append(cargos, cargo)
+	}
+	return cargos, nil
+}
+
+func GetCargo(id string) (*models.Cargo, error) {
+	cargo := &models.Cargo{}
+	err := DB.QueryRow(
+		"SELECT id, name, source_id, destination_id, car_type_required, cars_per_month FROM cargos WHERE id = ? AND deleted_at IS NULL",
+		id,
+	).Scan(&cargo.ID, &cargo.Name, &cargo.SourceID, &cargo.DestinationID, &cargo.CarTypeRequired, &cargo.CarsPerMonth)
+	if err != nil {
+		return nil, err
+	}
+	return cargo, nil
+}
+
+func CreateCargo(layoutID, name, sourceID, destinationID, carTypeRequired string, carsPerMonth int) (*models.Cargo, error) {
+	id := generateID()
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := DB.Exec(
+		"INSERT INTO cargos (id, name, source_id, destination_id, car_type_required, cars_per_month, layout_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, name, sourceID, destinationID, carTypeRequired, carsPerMonth, layoutID, now, now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &models.Cargo{
+		ID:              id,
+		Name:            name,
+		SourceID:        sourceID,
+		DestinationID:   destinationID,
+		CarTypeRequired: carTypeRequired,
+		CarsPerMonth:    carsPerMonth,
+	}, nil
 }

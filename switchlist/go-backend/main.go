@@ -14,10 +14,11 @@ import (
 const port = 7713
 
 var (
-	layoutService   *services.LayoutService
-	trainService    *services.TrainService
-	carService      *services.CarService
-	industryService *services.IndustryService
+	layoutService     *services.LayoutService
+	trainService      *services.TrainService
+	carService        *services.CarService
+	industryService   *services.IndustryService
+	assignmentService *services.AssignmentService
 )
 
 func init() {
@@ -25,6 +26,7 @@ func init() {
 	trainService = services.NewTrainService()
 	carService = services.NewCarService()
 	industryService = services.NewIndustryService()
+	assignmentService = services.NewAssignmentService()
 }
 
 func main() {
@@ -49,6 +51,10 @@ func main() {
 	http.HandleFunc("/api/industries", handleGetIndustries)
 	http.HandleFunc("/api/assign-cars", handleAssignCars)
 	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchList)
+	// New Phase 6 endpoints
+	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
+	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
+	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
 	http.HandleFunc("/health", handleHealth)
 
 	// Start server on all interfaces
@@ -247,7 +253,7 @@ func handleAssignCars(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
-		"status": "success",
+		"status":  "success",
 		"message": fmt.Sprintf("Assigned %d cars to train", len(req.CarIDs)),
 	})
 }
@@ -286,4 +292,92 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "healthy",
 	})
+}
+
+// Phase 6 Algorithm Endpoints
+
+func handleAssignToTrains(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		LayoutID             string `json:"layout_id"`
+		RespectSidingLengths bool   `json:"respect_siding_lengths"`
+		AssignDoors          bool   `json:"assign_doors"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	result, err := assignmentService.AssignCarsToTrains(req.LayoutID, req.RespectSidingLengths, req.AssignDoors)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Error assigning cars: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(result)
+}
+
+func handleGenerateCargos(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		LayoutID   string `json:"layout_id"`
+		LoadsToAdd int    `json:"loads_to_add"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	result, err := assignmentService.GenerateCargos(req.LayoutID, req.LoadsToAdd)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Error generating cargos: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(result)
+}
+
+func handleValidateLayout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	layoutID := r.URL.Query().Get("layout_id")
+	if layoutID == "" && r.Method == http.MethodPost {
+		var req struct {
+			LayoutID string `json:"layout_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		layoutID = req.LayoutID
+	}
+
+	if layoutID == "" {
+		http.Error(w, "layout_id query parameter or body field required", http.StatusBadRequest)
+		return
+	}
+
+	result, err := assignmentService.ValidateLayout(layoutID)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Error validating layout: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
 }

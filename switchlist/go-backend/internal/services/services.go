@@ -1,8 +1,38 @@
+//
+// services.go - Core service layer for layout operations and algorithms
+//
+// Based on original SwitchList services by Robert Bowdidge
+// Copyright (c) 2025 Dylan Myers <ralgith@gmail.com>
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+// ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+// FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+// DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+// OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+// HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+// LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+// OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+// SUCH DAMAGE.
+//
+
 package services
 
 import (
 	"fmt"
 
+	"github.com/dylanmyers/switchlist/internal/algorithms"
 	"github.com/dylanmyers/switchlist/internal/db"
 	"github.com/dylanmyers/switchlist/internal/models"
 )
@@ -149,4 +179,230 @@ func (s *IndustryService) UpdateIndustry(id, name, abbr string) (*models.Industr
 // DeleteIndustry deletes an industry
 func (s *IndustryService) DeleteIndustry(id string) error {
 	return db.DeleteIndustry(id)
+}
+
+// AssignmentService handles car assignment operations
+type AssignmentService struct{}
+
+// NewAssignmentService creates a new assignment service
+func NewAssignmentService() *AssignmentService {
+	return &AssignmentService{}
+}
+
+// AssignCarsToTrains runs the core assignment algorithm
+func (s *AssignmentService) AssignCarsToTrains(layoutID string, respectSidingLengths, assignDoors bool) (map[string]interface{}, error) {
+	// Load all required data from database
+	layout, err := db.GetLayout(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load layout: %v", err)
+	}
+
+	trains, err := db.GetTrains(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load trains: %v", err)
+	}
+
+	places, err := db.GetPlaces(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load places: %v", err)
+	}
+
+	cars, err := db.GetCars(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load cars: %v", err)
+	}
+
+	cargos, err := db.GetCargos(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load cargos: %v", err)
+	}
+
+	// Run the assignment algorithm
+	assigner := algorithms.NewTrainAssigner(
+		layout,
+		trains,
+		places,
+		cars,
+		cargos,
+		assignDoors,
+		respectSidingLengths,
+	)
+
+	errors := assigner.AssignCarsToTrains()
+
+	// Count successful assignments
+	assignedCount := 0
+	for _, car := range cars {
+		if car.CurrentTrainID != "" {
+			assignedCount++
+		}
+	}
+
+	// Save updated car assignments back to database
+	for _, car := range cars {
+		if car.CurrentTrainID != "" {
+			_, err := db.UpdateCar(car.ID, car.Number, car.Type, car.Owner, car.HomeDivision, car.CurrentLocationID)
+			if err != nil {
+				errors = append(errors, fmt.Sprintf("Failed to save car %s: %v", car.ReportingMarks, err))
+			}
+		}
+	}
+
+	return map[string]interface{}{
+		"total_cars":      len(cars),
+		"assigned_cars":   assignedCount,
+		"unassigned_cars": len(cars) - assignedCount,
+		"errors":          errors,
+		"error_count":     len(errors),
+	}, nil
+}
+
+// GenerateCargos creates and assigns new cargos for a session
+func (s *AssignmentService) GenerateCargos(layoutID string, loadsToAdd int) (map[string]interface{}, error) {
+	// Load layout and cars
+	layout, err := db.GetLayout(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load layout: %v", err)
+	}
+
+	places, err := db.GetPlaces(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load places: %v", err)
+	}
+
+	cars, err := db.GetCars(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load cars: %v", err)
+	}
+
+	cargos, err := db.GetCargos(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load cargos: %v", err)
+	}
+
+	// Use CarAssigner to match cargos to cars
+	carAssigner := algorithms.NewCarAssigner(cars)
+
+	loadedCount := 0
+	unloadableByType := make(map[string]int)
+
+	for _, cargo := range cargos {
+		for i := 0; i < loadsToAdd; i++ {
+			if carAssigner.RemainingCars() == 0 {
+				break
+			}
+
+			car := carAssigner.AssignedCarForCargo(cargo)
+			if car == nil {
+				if _, exists := unloadableByType[cargo.CarTypeRequired]; !exists {
+					unloadableByType[cargo.CarTypeRequired] = 0
+				}
+				unloadableByType[cargo.CarTypeRequired]++
+			} else {
+				loadedCount++
+				// Mark car as loaded and store cargo reference
+				car.IsLoaded = true
+				car.CargoID = cargo.ID
+			}
+		}
+	}
+
+	_ = layout
+	_ = places
+
+	return map[string]interface{}{
+		"total_cars":           len(cars),
+		"loaded_cars":          loadedCount,
+		"unloadable_by_type":   unloadableByType,
+		"remaining_empty_cars": carAssigner.RemainingCars(),
+	}, nil
+}
+
+// ValidateLayout checks a layout for potential issues
+func (s *AssignmentService) ValidateLayout(layoutID string) (map[string]interface{}, error) {
+	layout, err := db.GetLayout(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load layout: %v", err)
+	}
+
+	trains, err := db.GetTrains(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load trains: %v", err)
+	}
+
+	cars, err := db.GetCars(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load cars: %v", err)
+	}
+
+	cargos, err := db.GetCargos(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load cargos: %v", err)
+	}
+
+	places, err := db.GetPlaces(layoutID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load places: %v", err)
+	}
+
+	// Validate basic structure
+	issues := []string{}
+
+	if len(trains) == 0 {
+		issues = append(issues, "No trains defined in layout")
+	}
+
+	if len(cars) == 0 {
+		issues = append(issues, "No cars defined in layout")
+	}
+
+	if len(cargos) == 0 {
+		issues = append(issues, "No cargos defined in layout")
+	}
+
+	if len(places) == 0 {
+		issues = append(issues, "No stations defined in layout")
+	}
+
+	// Validate cargos
+	for _, cargo := range cargos {
+		if err := algorithms.ValidateCargo(cargo); err != nil {
+			issues = append(issues, fmt.Sprintf("Cargo issue: %v", err))
+		}
+	}
+
+	// Validate cars
+	for _, car := range cars {
+		if err := algorithms.ValidateCar(car); err != nil {
+			issues = append(issues, fmt.Sprintf("Car issue: %v", err))
+		}
+	}
+
+	// Check graph connectivity
+	graph := algorithms.NewLayoutGraph(trains, places)
+	for i, place1 := range places {
+		canReach := 0
+		for j, place2 := range places {
+			if i != j {
+				_, err := graph.FindPath(place1.ID, place2.ID)
+				if err == nil {
+					canReach++
+				}
+			}
+		}
+		if canReach == 0 && len(places) > 1 {
+			issues = append(issues, fmt.Sprintf("Station %s is isolated (unreachable)", place1.Name))
+		}
+	}
+
+	return map[string]interface{}{
+		"is_valid":      len(issues) == 0,
+		"issue_count":   len(issues),
+		"issues":        issues,
+		"layout_name":   layout.Name,
+		"train_count":   len(trains),
+		"car_count":     len(cars),
+		"cargo_count":   len(cargos),
+		"station_count": len(places),
+	}, nil
 }

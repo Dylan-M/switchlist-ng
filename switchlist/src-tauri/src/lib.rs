@@ -132,8 +132,14 @@ async fn generate_switch_list(_train_id: String) -> Result<Vec<u8>, String> {
 }
 
 fn call_go_command(name: &str, payload: Option<JsonValue>) -> Result<JsonValue, String> {
-    // Try to find a Go backend binary next to the app. Common names: `switchlist-backend`, `switchlist-go`
-    let candidates = ["./switchlist-backend", "./switchlist-go", "./backend"];
+    // Try to find a Go backend binary in multiple locations
+    let candidates = [
+        "./switchlist-backend",
+        "./switchlist-go",
+        "./backend",
+        "../go-backend/switchlist-backend",
+        "../../go-backend/switchlist-backend",
+    ];
     let mut bin: Option<PathBuf> = None;
     for c in &candidates {
         let p = PathBuf::from(c);

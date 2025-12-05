@@ -33,7 +33,7 @@ func InitDatabase() error {
 	DB = db
 
 	// Run schema
-	schema, err := os.ReadFile("src/internal/db/schema.sql")
+	schema, err := os.ReadFile("internal/db/schema.sql")
 	if err != nil {
 		return fmt.Errorf("failed to read schema: %w", err)
 	}

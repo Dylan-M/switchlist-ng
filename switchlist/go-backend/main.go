@@ -3,8 +3,8 @@ package main
 import (
 	"log"
 
-	"github.com/dylanmyers/switchlist/src/internal/db"
-	"github.com/dylanmyers/switchlist/src/internal/logger"
+	"github.com/dylanmyers/switchlist/internal/db"
+	"github.com/dylanmyers/switchlist/internal/logger"
 )
 
 func main() {

@@ -1,9 +1,11 @@
 import React, { useEffect } from 'react';
-import { Box, Heading, VStack, Text, Button, HStack } from '@chakra-ui/react';
+import { Box, Heading, VStack, Text, HStack } from '@chakra-ui/react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState, AppDispatch } from '../store/store';
-import { setLayouts, setLoading, setError } from '../store/layoutSlice';
+import { setLayouts, addLayout, setLoading, setError } from '../store/layoutSlice';
 import { useIpc } from '../hooks/useIpc';
+import { toaster } from '../components/ui/toaster';
+import { CreateLayoutDialog } from '../components/dialogs/CreateLayoutDialog';
 
 export const Dashboard: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -22,6 +24,20 @@ export const Dashboard: React.FC = () => {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to load layouts';
       dispatch(setError(errorMessage));
+    } finally {
+      dispatch(setLoading(false));
+    }
+  };
+
+  const handleCreateLayout = async (name: string) => {
+    try {
+      dispatch(setLoading(true));
+      const newLayout = await ipc.createLayout(name, '');
+      dispatch(addLayout(newLayout));
+      toaster.create({ title: 'Success', description: 'Layout created successfully', type: 'success' });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to create layout';
+      toaster.create({ title: 'Error', description: errorMessage, type: 'error' });
     } finally {
       dispatch(setLoading(false));
     }
@@ -79,9 +95,7 @@ export const Dashboard: React.FC = () => {
         </Box>
 
         <Box>
-          <Button colorScheme="blue" size="lg" onClick={() => {}}>
-            Create New Layout
-          </Button>
+          <CreateLayoutDialog onLayoutCreated={handleCreateLayout} />
         </Box>
       </VStack>
     </Box>

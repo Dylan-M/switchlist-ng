@@ -34,6 +34,7 @@ All dependencies use MIT or Apache 2.0 licenses (more permissive than BSD 2-Clau
 Backend (Go):
 - Go Standard Library: BSD License
 - mattn/go-sqlite3: MIT License
+- gopkg.in/yaml.v3: MIT License
 
 Frontend (JavaScript/TypeScript):
 - React & React DOM: MIT License

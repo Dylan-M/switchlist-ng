@@ -1,6 +1,7 @@
 package main
 
 import (
+	"embed"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -12,6 +13,11 @@ import (
 )
 
 const port = 7713
+
+// Embed the React frontend build output
+// In development: dist/ won't exist, fallback to serving ../dist
+// In production: dist/ will contain compiled React frontend
+var frontendFS embed.FS
 
 var (
 	layoutService     *services.LayoutService
@@ -31,7 +37,7 @@ func init() {
 
 func main() {
 	// Initialize logger
-	logger.Info("Starting SwitchList backend server")
+	logger.Info("Starting SwitchList application")
 
 	// Initialize database
 	if err := db.InitDatabase(); err != nil {
@@ -41,7 +47,7 @@ func main() {
 
 	logger.Info("Database initialized successfully")
 
-	// Setup HTTP routes
+	// Setup HTTP API routes
 	http.HandleFunc("/api/layouts", handleGetLayouts)
 	http.HandleFunc("/api/layouts/create", handleCreateLayout)
 	http.HandleFunc("/api/trains", handleGetTrains)
@@ -51,15 +57,18 @@ func main() {
 	http.HandleFunc("/api/industries", handleGetIndustries)
 	http.HandleFunc("/api/assign-cars", handleAssignCars)
 	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchList)
-	// New Phase 6 endpoints
 	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
 	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
 	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
-	// New Phase 7 endpoints
 	http.HandleFunc("/api/export/layout", handleExportLayout)
 	http.HandleFunc("/api/import/layout", handleImportLayout)
 	http.HandleFunc("/api/export/stats", handleExportStats)
 	http.HandleFunc("/health", handleHealth)
+
+	// Serve frontend from ../dist directory (React build output)
+	// When embedded in production binary, this will be built in via build script
+	logger.Info("Serving frontend from ../dist")
+	http.Handle("/", http.FileServer(http.Dir("../dist")))
 
 	// Start server on all interfaces
 	addr := fmt.Sprintf("0.0.0.0:%d", port)

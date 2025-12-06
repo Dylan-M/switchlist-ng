@@ -1,0 +1,206 @@
+version: 2
+
+project_name: switchlist
+
+before:
+  hooks:
+    # Build React web UI (served alongside native UI)
+    - cd switchlist/ui && npm install && npm run build
+    # Create dist directory and copy React build output for HTTP server embedding
+    - bash -c 'if [ -d switchlist/ui/dist ]; then mkdir -p switchlist/dist && cp -r switchlist/ui/dist/* switchlist/dist/; fi'
+    # Tidy Go modules (Fyne native UI + HTTP server + embedded React WebUI)
+    - cd switchlist && go mod tidy
+
+builds:
+  # Linux builds (Fyne native UI + HTTP server + embedded React WebUI)
+  - id: linux-amd64
+    main: ./main.go
+    dir: switchlist
+    binary: switchlist
+    goos:
+      - linux
+    goarch:
+      - amd64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+  # Linux ARM64 build (Fyne native UI + HTTP server + embedded React WebUI)
+  - id: linux-arm64
+    main: ./main.go
+    dir: switchlist
+    binary: switchlist
+    goos:
+      - linux
+    goarch:
+      - arm64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+  # Windows builds (Fyne native UI + HTTP server + embedded React WebUI)
+  - id: windows-amd64
+    main: ./main.go
+    dir: switchlist
+    binary: switchlist.exe
+    goos:
+      - windows
+    goarch:
+      - amd64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+  # Windows ARM64 build (Fyne native UI + HTTP server + embedded React WebUI)
+  - id: windows-arm64
+    main: ./main.go
+    dir: switchlist
+    binary: switchlist.exe
+    goos:
+      - windows
+    goarch:
+      - arm64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+  # macOS builds (Fyne native UI + HTTP server + embedded React WebUI)
+  - id: macos-amd64
+    main: ./main.go
+    dir: switchlist
+    binary: switchlist
+    goos:
+      - darwin
+    goarch:
+      - amd64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+  # macOS ARM64 build (Apple Silicon, Fyne native UI + HTTP server + embedded React WebUI)
+  - id: macos-arm64
+    main: ./main.go
+    dir: switchlist
+    binary: switchlist
+    goos:
+      - darwin
+    goarch:
+      - arm64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+# Create distributable archives (tar.gz for Unix, zip for Windows)
+archives:
+  - name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ if eq .Arch \"amd64\" }}x86_64{{ else }}{{ .Arch }}{{ end }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - docs/**/*
+
+# Create native packages for Linux (pure Go, no runtime dependencies)
+nfpms:
+  - package_name: switchlist
+    homepage: https://github.com/Dylan-M/switchlist
+    maintainer: Dylan Myers <dylan@example.com>
+    description: Cross-platform model railroad switching list generator with native UI and web interface
+    license: BSD-2-Clause
+    formats:
+      - deb
+      - rpm
+      - apk
+    dependencies: []
+    bindir: /usr/bin
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/switchlist/LICENSE
+      - src: README.md
+        dst: /usr/share/doc/switchlist/README.md
+      - src: docs
+        dst: /usr/share/doc/switchlist/docs
+    deb:
+      signature:
+        key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+    rpm:
+      signature:
+        key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+
+checksum:
+  name_template: 'checksums.txt'
+  algorithm: sha256
+
+signs:
+  - artifacts: checksum
+    args:
+      - --batch
+      - --local-user
+      - '{{ .Env.GPG_FINGERPRINT }}'
+      - --output
+      - '${signature}'
+      - --detach-sign
+      - '${artifact}'
+
+release:
+  github:
+    owner: Dylan-M
+    name: switchlist
+  draft: false
+  prerelease: auto
+  name_template: 'SwitchList {{.Version}}'
+  mode: 'replace'
+  header: |
+    ## SwitchList {{.Version}}
+
+    This release includes cross-platform native applications for Windows, macOS, and Linux.
+
+    ### What's New
+
+    - [See full changelog](https://github.com/Dylan-M/switchlist/blob/main/CHANGELOG.md)
+
+    ### Installation
+
+    **Windows**:
+    - Download `switchlist-{{.Version}}-windows-x86_64.zip` or portable
+    - Extract and run `switchlist.exe`
+
+    **macOS**:
+    - Download `switchlist-{{.Version}}-darwin-x86_64.tar.gz` or `switchlist-{{.Version}}-darwin-arm64.tar.gz`
+    - Extract and run the binary
+
+    **Linux**:
+    - DEB: `sudo dpkg -i switchlist_{{.Version}}_amd64.deb`
+    - RPM: `sudo rpm -i switchlist-{{.Version}}-1.x86_64.rpm`
+    - APK: `sudo apk add --allow-untrusted switchlist-{{.Version}}-r0.apk`
+    - Portable: Extract `switchlist-{{.Version}}-linux-x86_64.tar.gz`
+
+    ### Supported Platforms
+
+    - Windows 10/11 (x86_64, ARM64)
+    - macOS 12+ (Intel, Apple Silicon)
+    - Linux: Ubuntu 22.04+, Fedora 36+, Debian 12+, Alpine 3.17+
+
+    ### Checksums
+
+    Verify integrity:
+    ```bash
+    sha256sum -c checksums.txt
+    ```

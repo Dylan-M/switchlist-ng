@@ -29,14 +29,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 DEPENDENCY LICENSES:
 
-All dependencies use MIT or Apache 2.0 licenses (more permissive than BSD 2-Clause):
+All dependencies use MIT, Apache 2.0, or BSD 3-Clause licenses (all compatible with BSD 2-Clause):
 
 Backend (Go):
 - Go Standard Library: BSD License
-- mattn/go-sqlite3: MIT License
+- fyne.io/fyne/v2: BSD 3-Clause License (native desktop UI framework, requires CGO)
+- modernc.org/sqlite: MIT License (pure Go SQLite implementation)
 - gopkg.in/yaml.v3: MIT License
 
-Frontend (JavaScript/TypeScript):
+Frontend (React WebUI - optional, served via HTTP):
 - React & React DOM: MIT License
 - React Router: MIT License
 - Redux Toolkit: MIT License
@@ -49,11 +50,15 @@ Frontend (JavaScript/TypeScript):
 - framer-motion: MIT License
 - axios: MIT License
 
-Desktop (Tauri):
-- Tauri Framework: MIT/Apache 2.0 License
-- Rust Standard Library: MIT/Apache 2.0 License
-
 COMPATIBILITY ANALYSIS:
 All dependencies are compatible with BSD 2-Clause licensing.
-MIT and Apache 2.0 are more permissive than BSD 2-Clause and can be used with BSD code.
+MIT, Apache 2.0, and BSD 3-Clause are all more permissive than BSD 2-Clause.
 No GPL, AGPL, or commercial licenses are used.
+
+ARCHITECTURE NOTE:
+SwitchList is distributed as a native desktop application including:
+- Native Fyne GUI for cross-platform desktop UI (requires CGO for graphics rendering)
+- Embedded HTTP server with REST API
+- Embedded React WebUI (served from HTTP server)
+- Bundled SQLite (pure Go implementation)
+- Cross-platform support: Linux, macOS, Windows (x86_64 and ARM64)

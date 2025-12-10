@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 // Test successful assignment: create layout, train, car, then assign

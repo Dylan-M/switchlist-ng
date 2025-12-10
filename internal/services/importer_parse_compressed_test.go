@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 func TestImporter_ParseExportData_CompressedBase64(t *testing.T) {

@@ -33,7 +33,7 @@ import (
 	"fmt"
 	"math/rand"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // CarAssigner handles matching available cars to cargo loads

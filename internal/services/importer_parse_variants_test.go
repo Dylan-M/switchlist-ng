@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 // Tests ParseExportData with plain YAML, raw gzip bytes, and base64(gzip) bytes.

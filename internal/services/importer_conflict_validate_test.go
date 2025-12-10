@@ -3,8 +3,8 @@ package services
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // Test that ImportLayout with ValidateIntegrity=true detects orphan cargos

@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/algorithms"
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/algorithms"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // Test the full assign-to-trains flow: create layout, train, car, run assignment, verify assignment

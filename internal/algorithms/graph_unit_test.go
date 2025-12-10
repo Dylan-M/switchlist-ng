@@ -3,7 +3,7 @@ package algorithms
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 func TestLayoutGraph_FindPath_NoPath(t *testing.T) {

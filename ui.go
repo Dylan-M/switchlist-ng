@@ -7,7 +7,7 @@ import (
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	"github.com/dylanmyers/switchlist-ng/internal/logger"
+	"github.com/Dylan-M/switchlist-ng/internal/logger"
 )
 
 // startFyneUI creates and runs the Fyne GUI window

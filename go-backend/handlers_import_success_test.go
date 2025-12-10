@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/services"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/services"
 )
 
 func TestHandleImportLayout_SuccessWithRealExport(t *testing.T) {

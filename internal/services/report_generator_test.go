@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 func TestReportGenerator_IndustryCSVAndJSONAndPDFs(t *testing.T) {

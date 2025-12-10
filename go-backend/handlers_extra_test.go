@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/services"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/services"
 )
 
 // Basic compressed export round-trip sanity check (handler returns base64 when compressed)

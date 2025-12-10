@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 func TestImporter_ValidateImportData_UnsupportedVersion(t *testing.T) {

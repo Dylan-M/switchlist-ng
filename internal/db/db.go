@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 	_ "modernc.org/sqlite"
 )
 

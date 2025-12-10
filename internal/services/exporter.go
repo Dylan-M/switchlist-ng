@@ -36,8 +36,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 	"gopkg.in/yaml.v3"
 )
 

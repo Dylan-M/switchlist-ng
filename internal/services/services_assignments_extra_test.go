@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 // Test AssignCarsToTrains with multiple trains/cars/cargos to exercise success path

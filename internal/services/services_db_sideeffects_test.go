@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 // Test that AssignCarsToTrains writes train_car assignments into the DB

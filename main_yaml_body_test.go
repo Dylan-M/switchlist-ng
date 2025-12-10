@@ -9,8 +9,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/services"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/services"
 )
 
 // setupTestDBYaml mirrors setupTestDB but reinitializes package services

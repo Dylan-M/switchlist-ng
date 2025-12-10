@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 func TestFilterTrains(t *testing.T) {

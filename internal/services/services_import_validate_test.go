@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 // Importer with ValidateIntegrity=true should detect orphan cargos created by import

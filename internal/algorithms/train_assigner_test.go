@@ -3,7 +3,7 @@ package algorithms
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // TestTrainAssigner_EndToEnd constructs a small layout and ensures cars are assigned

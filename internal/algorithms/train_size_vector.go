@@ -1,7 +1,7 @@
 package algorithms
 
 import (
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // TrainSizeVector represents the cumulative train length at each stop in visit order.

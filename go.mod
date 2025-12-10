@@ -1,4 +1,4 @@
-module github.com/dylanmyers/switchlist
+module github.com/Dylan-M/switchlist-ng
 
 go 1.25.4
 
@@ -50,3 +50,13 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
+
+replace github.com/Dylan-M/switchlist-ng/go-backend => ./go-backend
+
+replace github.com/Dylan-M/switchlist-ng/internal/algorithms => ./internal/algorithms
+
+replace github.com/Dylan-M/switchlist-ng/internal/db => ./internal/db
+
+replace github.com/Dylan-M/switchlist-ng/internal/models => ./internal/models
+
+replace github.com/Dylan-M/switchlist-ng/internal/services => ./internal/services

@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
-	"github.com/dylanmyers/switchlist-ng/internal/logger"
-	"github.com/dylanmyers/switchlist-ng/internal/services"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/logger"
+	"github.com/Dylan-M/switchlist-ng/internal/services"
 	"gopkg.in/yaml.v3"
 )
 

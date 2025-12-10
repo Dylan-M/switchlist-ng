@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 )
 
 func TestBackendHandleHealth_OK(t *testing.T) {

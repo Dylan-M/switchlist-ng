@@ -34,7 +34,7 @@ import (
 	"math/rand"
 	"sort"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // TrainAssigner handles the core car-to-train assignment algorithm

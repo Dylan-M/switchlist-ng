@@ -3,7 +3,7 @@ package algorithms
 import (
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 // This test ensures TrainSizeVector enforces per-stop maxima similar to ObjC TrainSizeVector.

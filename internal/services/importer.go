@@ -35,7 +35,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
-	"github.com/dylanmyers/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"gopkg.in/yaml.v3"
 )
 

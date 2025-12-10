@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dylanmyers/switchlist-ng/internal/models"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 )
 
 func TestAssign_NoTrains_ReturnsError(t *testing.T) {

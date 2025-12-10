@@ -51,3 +51,6 @@ fyne_*_test
 # Ignore coverage files
 golang-coverage.out
 coverage/
+
+# Special implementation files
+implementation/

@@ -247,7 +247,17 @@ func DeleteTrain(id string) error {
 
 func AssignCarsToTrain(trainID string, carIDs []string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
+	// Validate train exists
+	var tmp string
+	if err := DB.QueryRow("SELECT id FROM trains WHERE id = ? AND deleted_at IS NULL", trainID).Scan(&tmp); err != nil {
+		return fmt.Errorf("train not found: %s", trainID)
+	}
+
+	// Validate each car exists before inserting relationship
 	for _, carID := range carIDs {
+		if err := DB.QueryRow("SELECT id FROM cars WHERE id = ? AND deleted_at IS NULL", carID).Scan(&tmp); err != nil {
+			return fmt.Errorf("car not found: %s", carID)
+		}
 		id := generateID()
 		_, err := DB.Exec(
 			"INSERT INTO train_cars (id, train_id, car_id, created_at) VALUES (?, ?, ?, ?)",

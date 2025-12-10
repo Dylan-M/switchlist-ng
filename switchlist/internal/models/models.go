@@ -64,6 +64,7 @@ type Place struct {
 	Industries []*Industry `json:"industries"`
 	Yards      []*Yard     `json:"yards"`
 	Division   string      `json:"division"`
+	IsOffline  bool        `json:"is_offline"`
 	CreatedAt  string      `json:"created_at"`
 	UpdatedAt  string      `json:"updated_at"`
 }

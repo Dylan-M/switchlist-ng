@@ -52,6 +52,7 @@ type TrainAssigner struct {
 	stationReachability   map[string]map[string]bool // Car type -> station reachability
 	doorAssignments       map[string]*DoorAssignmentRecorder
 	carsPerIndustrySiding map[string]int // Industry ID -> current length used
+	rng                   *rand.Rand
 }
 
 // NewTrainAssigner creates a new train assigner
@@ -76,7 +77,27 @@ func NewTrainAssigner(
 		stationReachability:   make(map[string]map[string]bool),
 		doorAssignments:       make(map[string]*DoorAssignmentRecorder),
 		carsPerIndustrySiding: make(map[string]int),
+		rng:                   rand.New(rand.NewSource(1)),
 	}
+}
+
+// SetRandomSeed sets deterministic RNG seed for repeatable tests.
+func (ta *TrainAssigner) SetRandomSeed(seed int64) {
+	ta.rng = rand.New(rand.NewSource(seed))
+}
+
+// GetDoorAssignments returns the list of door assignments recorded for this assigner's layout.
+func (ta *TrainAssigner) GetDoorAssignments() []models.DoorAssignment {
+	if rec, ok := ta.doorAssignments[ta.layout.ID]; ok && rec != nil {
+		return rec.ExportAssignments()
+	}
+	return nil
+}
+
+// GetTrainSizeCounts builds a TrainSizeVector for given cars and stops and returns counts (export helper).
+func GetTrainSizeCounts(cars []*models.Car, stops []string) []int {
+	v := NewTrainSizeVector(cars, stops)
+	return v.counts
 }
 
 // AssignCarsToTrains assigns all unassigned cars to appropriate trains
@@ -92,8 +113,8 @@ func (ta *TrainAssigner) AssignCarsToTrains() []string {
 		}
 	}
 
-	// Randomize car order for fairness
-	rand.Shuffle(len(unassignedCars), func(i, j int) {
+	// Randomize car order for fairness using deterministic RNG (unless seed changed)
+	ta.rng.Shuffle(len(unassignedCars), func(i, j int) {
 		unassignedCars[i], unassignedCars[j] = unassignedCars[j], unassignedCars[i]
 	})
 
@@ -175,13 +196,10 @@ func (ta *TrainAssigner) routeEmptyCar(car *models.Car) CarAssignmentStatus {
 
 	// Find a yard in the home division
 	var homeYard *models.Yard
-	for _, train := range ta.trains {
-		if len(train.Stops) > 0 {
-			// Simplified: just find any yard in the train stops
-			for _, stopID := range train.Stops {
-				// This is where we'd match divisions - for now, simplified
-				_ = stopID
-			}
+	for _, node := range ta.graph.stationNodes {
+		if node.Station != nil && node.Station.Division == car.HomeDivision && len(node.Station.Yards) > 0 {
+			homeYard = node.Station.Yards[0]
+			break
 		}
 	}
 
@@ -197,9 +215,29 @@ func (ta *TrainAssigner) routeEmptyCar(car *models.Car) CarAssignmentStatus {
 
 // routeForCar calculates a route from source to destination
 func (ta *TrainAssigner) routeForCar(car *models.Car, sourceID, destID string) ([]string, error) {
-	// If already at source, next move is from source to destination
+	// If destination is an "offline" place (no industries and no yards),
+	// treat destination as any staging yard on the layout (places with yards).
+	destNode := ta.graph.GetNode(destID)
+	isOffline := false
+	if destNode != nil && destNode.Station != nil && destNode.Station.IsOffline {
+		isOffline = true
+	}
+
+	// If already at source, next move is from source to destination (or to staging if offline)
 	if car.CurrentLocationID == sourceID {
-		return ta.graph.FindPath(sourceID, destID)
+		if !isOffline {
+			return ta.graph.FindPath(sourceID, destID)
+		}
+		// Try to find a staging yard path from source
+		for _, node := range ta.graph.stationNodes {
+			if node.Station != nil && len(node.Station.Yards) > 0 {
+				p, err := ta.graph.FindPath(sourceID, node.Station.ID)
+				if err == nil {
+					return p, nil
+				}
+			}
+		}
+		return nil, fmt.Errorf("no path to staging for offline destination %s", destID)
 	}
 
 	// If not at source yet, route to source first
@@ -208,15 +246,28 @@ func (ta *TrainAssigner) routeForCar(car *models.Car, sourceID, destID string) (
 		return nil, err
 	}
 
-	// Then route from source to destination
-	pathToDestination, err := ta.graph.FindPath(sourceID, destID)
-	if err != nil {
-		return nil, err
+	// Then route from source to destination (or to staging yards if offline)
+	if !isOffline {
+		pathToDestination, err := ta.graph.FindPath(sourceID, destID)
+		if err != nil {
+			return nil, err
+		}
+		// Combine paths, removing duplicate source
+		route := append(pathToSource, pathToDestination[1:]...)
+		return route, nil
 	}
 
-	// Combine paths, removing duplicate source
-	route := append(pathToSource, pathToDestination[1:]...)
-	return route, nil
+	// Destination is offline: try any yard as end station
+	for _, node := range ta.graph.stationNodes {
+		if node.Station != nil && len(node.Station.Yards) > 0 {
+			pathToYard, err := ta.graph.FindPath(sourceID, node.Station.ID)
+			if err == nil {
+				route := append(pathToSource, pathToYard[1:]...)
+				return route, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("no route to any staging yard for offline destination %s", destID)
 }
 
 // assignCarToTrainForRoute assigns a car to a train for a given route
@@ -283,14 +334,37 @@ func (ta *TrainAssigner) trainServicesRoute(train *models.Train, from, to string
 
 // trainCanAcceptCar checks if a train can accept this car
 func (ta *TrainAssigner) trainCanAcceptCar(train *models.Train, car *models.Car) bool {
-	// Check train length if limiting
+	// Check train length if limiting. Use TrainSizeVector semantics matching ObjC:
 	if ta.respectSidingLengths && train.MaxLength > 0 {
-		currentLength := ta.calculateTrainLength(train)
-		if currentLength+car.Length > train.MaxLength {
+		// Build car objects for cars currently on the train in visit order.
+		var currentCars []*models.Car
+		for _, cid := range train.CarIDs {
+			for _, c := range ta.cars {
+				if c.ID == cid {
+					currentCars = append(currentCars, c)
+					break
+				}
+			}
+		}
+
+		// Build stop list for the train.
+		stops := train.Stops
+		// If train stops are not set, fallback to simple sum-based check.
+		if len(stops) == 0 {
+			currentLength := ta.calculateTrainLength(train)
+			if currentLength+car.Length > train.MaxLength {
+				return false
+			}
+			return true
+		}
+
+		currVec := NewTrainSizeVector(currentCars, stops)
+		addedVec := NewTrainSizeVector([]*models.Car{car}, stops)
+		currVec.AddVector(addedVec)
+		if currVec.ExceedsLength(train.MaxLength) {
 			return false
 		}
 	}
-
 	return true
 }
 
@@ -373,25 +447,93 @@ func (ta *TrainAssigner) assignCarDoors(carsMoved []*models.Car) {
 			continue
 		}
 
-		// Find the industry at the next stop
-		// (In a real implementation, we'd look up from database)
-		// For now, simplified assignment
-		_ = recorder
+		node := ta.graph.GetNode(car.NextStopID)
+		if node == nil || node.Station == nil {
+			continue
+		}
+
+		// Try to find an industry at the station that uses doors.
+		assigned := false
+		for _, industry := range node.Station.Industries {
+			if industry == nil || !industry.HasDoors || industry.NumberOfDoors <= 0 {
+				continue
+			}
+
+			doorCount := industry.NumberOfDoors
+			occupied := make([]bool, doorCount+1)
+
+			// Mark doors occupied by cars currently at this station (not on our train)
+			for _, existing := range ta.cars {
+				if existing.CurrentLocationID == node.Station.ID {
+					if d := recorder.GetDoor(existing); d != nil {
+						if *d > 0 && *d <= doorCount {
+							occupied[*d] = true
+						}
+					}
+				}
+			}
+
+			// Mark doors taken by already-recorded arriving cars for this industry
+			for _, existing := range recorder.industryToCarMapping[industry.ID] {
+				if d := recorder.GetDoor(existing); d != nil {
+					if *d > 0 && *d <= doorCount {
+						occupied[*d] = true
+					}
+				}
+			}
+
+			// Find free doors
+			var free []int
+			for i := 1; i <= doorCount; i++ {
+				if !occupied[i] {
+					free = append(free, i)
+				}
+			}
+			if len(free) == 0 {
+				continue
+			}
+
+			// Choose randomly among free doors using our RNG.
+			idx := ta.rng.Intn(len(free))
+			chosen := free[idx]
+			recorder.SetCarDoor(car, industry, chosen)
+			assigned = true
+			break
+		}
+		if !assigned {
+			// No industry door assignment possible; skip.
+		}
 	}
 }
 
 // buildStationReachability builds a reachability map for routing decisions
 func (ta *TrainAssigner) buildStationReachability() {
-	// This would analyze which stations are reachable for each car type
-	// For now, simplified: all stations are reachable
-	for _, station := range ta.graph.stationNodes {
-		reachable := make(map[string]bool)
-		path, err := ta.graph.FindPath(station.StationID, station.StationID)
-		if err == nil && len(path) > 0 {
-			reachable[station.StationID] = true
-			// In a real implementation, explore from this station
+	// Build reachability map similar to ObjC: for each train and each stop index,
+	// a start station can reach all later stations on the same train. Yards are
+	// prioritized earlier in the reachable list.
+	reach := make(map[string]map[string]bool)
+	for _, tr := range ta.trains {
+		if len(tr.Stops) == 0 {
+			continue
 		}
-		ta.stationReachability["all"] = reachable
+		for i := 0; i < len(tr.Stops)-1; i++ {
+			start := tr.Stops[i]
+			if _, ok := reach[start]; !ok {
+				reach[start] = make(map[string]bool)
+			}
+			for j := i + 1; j < len(tr.Stops); j++ {
+				dest := tr.Stops[j]
+				reach[start][dest] = true
+			}
+		}
+	}
+	// Save under "all" car type for now.
+	ta.stationReachability["all"] = make(map[string]bool)
+	for from, tos := range reach {
+		// flatten presence (map keyed by string of pair) to simple "from->to" reachable map.
+		for to := range tos {
+			ta.stationReachability["all"][from+"->"+to] = true
+		}
 	}
 }
 
@@ -426,6 +568,19 @@ func (dar *DoorAssignmentRecorder) GetDoor(car *models.Car) *int {
 		return &door
 	}
 	return nil
+}
+
+// ExportAssignments returns a slice of models.DoorAssignment for external use.
+func (dar *DoorAssignmentRecorder) ExportAssignments() []models.DoorAssignment {
+	var out []models.DoorAssignment
+	for industryID, cars := range dar.industryToCarMapping {
+		for _, car := range cars {
+			if d := dar.GetDoor(car); d != nil {
+				out = append(out, models.DoorAssignment{CarID: car.ID, IndustryID: industryID, DoorNumber: *d})
+			}
+		}
+	}
+	return out
 }
 
 // CarAssignmentStatus represents the result of a car assignment attempt

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/dylanmyers/switchlist/internal/db"
+	"github.com/dylanmyers/switchlist/internal/services"
 )
 
 // setupTestDB initializes a test database for HTTP handler tests
@@ -29,6 +30,13 @@ func setupTestDB(t *testing.T) {
 	if err := db.InitDatabase(); err != nil {
 		t.Fatalf("Failed to initialize test database: %v", err)
 	}
+
+	// Reinitialize package-level services so they use the test DB setup
+	layoutService = services.NewLayoutService()
+	trainService = services.NewTrainService()
+	carService = services.NewCarService()
+	industryService = services.NewIndustryService()
+	assignmentService = services.NewAssignmentService()
 
 	t.Cleanup(func() {
 		db.Close()

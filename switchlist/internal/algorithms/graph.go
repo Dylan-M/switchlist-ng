@@ -31,6 +31,7 @@ package algorithms
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/dylanmyers/switchlist/internal/models"
 )
@@ -226,8 +227,30 @@ func (g *LayoutGraph) StationsInReasonableOrder() []*LayoutNode {
 
 	var result []*LayoutNode
 
-	// Start from beginning stations and do depth-first traversal
-	for _, startNode := range g.starts {
+	// Start from beginning stations and do depth-first traversal.
+	// Iterate starts sorted by occurrence-like heuristic to be repeatable.
+	// Convert starts map to slice and sort by node edge occurrences sum.
+	var startNodes []*LayoutNode
+	for _, n := range g.starts {
+		startNodes = append(startNodes, n)
+	}
+	// Simple stable sort by total outgoing occurrence count (descending)
+	sort.Slice(startNodes, func(i, j int) bool {
+		sumI := 0
+		for _, e := range startNodes[i].edges {
+			sumI += e.Occurrences
+		}
+		sumJ := 0
+		for _, e := range startNodes[j].edges {
+			sumJ += e.Occurrences
+		}
+		if sumI == sumJ {
+			return startNodes[i].StationID < startNodes[j].StationID
+		}
+		return sumI > sumJ
+	})
+
+	for _, startNode := range startNodes {
 		if !startNode.visited {
 			g.depthFirstOrder(startNode, &result)
 		}
@@ -252,7 +275,18 @@ func (g *LayoutGraph) depthFirstOrder(node *LayoutNode, result *[]*LayoutNode) {
 	*result = append(*result, node)
 
 	// Visit neighbors
-	for _, edge := range node.edges {
+	// Sort edges by occurrences so common paths are visited first.
+	var edges []*LayoutEdge
+	for _, e := range node.edges {
+		edges = append(edges, e)
+	}
+	sort.Slice(edges, func(i, j int) bool {
+		if edges[i].Occurrences == edges[j].Occurrences {
+			return edges[i].To.StationID < edges[j].To.StationID
+		}
+		return edges[i].Occurrences > edges[j].Occurrences
+	})
+	for _, edge := range edges {
 		if !edge.To.visited {
 			g.depthFirstOrder(edge.To, result)
 		}

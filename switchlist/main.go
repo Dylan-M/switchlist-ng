@@ -3,12 +3,15 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/dylanmyers/switchlist/internal/db"
 	"github.com/dylanmyers/switchlist/internal/logger"
 	"github.com/dylanmyers/switchlist/internal/services"
+	"gopkg.in/yaml.v3"
 )
 
 const port = 7713
@@ -32,6 +35,18 @@ func init() {
 func main() {
 	// Initialize logger
 	logger.Info("Starting SwitchList application")
+
+	// Test mode shortcut: when running tests we may not want to start servers.
+	// Setting SWITCHLIST_TEST_MODE=true will initialize DB and exit quickly
+	// which allows tests to exercise main() without blocking.
+	if os.Getenv("SWITCHLIST_TEST_MODE") == "true" {
+		if err := db.InitDatabase(); err != nil {
+			log.Fatalf("Failed to initialize database: %v", err)
+		}
+		db.Close()
+		logger.Info("Exiting early due to SWITCHLIST_TEST_MODE")
+		return
+	}
 
 	// Initialize database
 	if err := db.InitDatabase(); err != nil {
@@ -81,6 +96,12 @@ func startAPIServer() {
 	logger.Info(fmt.Sprintf("Starting HTTP API server on %s", addr))
 	logger.Info(fmt.Sprintf("Access the web UI at http://localhost:%d", port))
 
+	// In tests we may want to register handlers but not actually listen.
+	if os.Getenv("SWITCHLIST_NO_LISTEN") == "true" {
+		logger.Info("SWITCHLIST_NO_LISTEN set; skipping ListenAndServe")
+		return
+	}
+
 	if err := http.ListenAndServe(addr, nil); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("HTTP Server error: %v", err)
 	}
@@ -111,9 +132,32 @@ func handleCreateLayout(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies. Read the body and try JSON first,
+	// then fall back to YAML if JSON decoding fails.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	// First try JSON into the typed request struct.
+	if err := json.Unmarshal(body, &req); err == nil {
+		// ok
+	} else {
+		// Try YAML into a generic map, then marshal to JSON and decode into the struct.
+		var m map[string]interface{}
+		if err2 := yaml.Unmarshal(body, &m); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		// Convert map to JSON then into struct to respect json tags
+		if mb, err3 := json.Marshal(m); err3 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		} else if err4 := json.Unmarshal(mb, &req); err4 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	layout, err := layoutService.CreateLayout(req.Name)
@@ -159,9 +203,20 @@ func handleCreateTrain(w http.ResponseWriter, r *http.Request) {
 		LayoutID string `json:"layout_id"`
 		Name     string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies. Read the body and try JSON first,
+	// then fall back to YAML if JSON decoding fails.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	if err := json.Unmarshal(body, &req); err != nil {
+		// Try YAML
+		if err2 := yaml.Unmarshal(body, &req); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	train, err := trainService.CreateTrain(req.LayoutID, req.Name)
@@ -211,9 +266,19 @@ func handleCreateCar(w http.ResponseWriter, r *http.Request) {
 		Home       string `json:"home"`
 		IndustryID string `json:"industry_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies. Read the body and try JSON first,
+	// then fall back to YAML into the same struct.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	if err := json.Unmarshal(body, &req); err != nil {
+		if err2 := yaml.Unmarshal(body, &req); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	car, err := carService.CreateCar(req.LayoutID, req.Number, req.Type, req.Owner, req.Home, req.IndustryID)
@@ -259,13 +324,34 @@ func handleAssignCars(w http.ResponseWriter, r *http.Request) {
 		TrainID string   `json:"train_id"`
 		CarIDs  []string `json:"car_ids"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies. Read the body and try JSON first,
+	// then fall back to YAML->map->JSON to populate the struct using json tags.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
-	err := trainService.AssignCars(req.TrainID, req.CarIDs)
-	if err != nil {
+	if err := json.Unmarshal(body, &req); err == nil {
+		// ok
+	} else {
+		var m map[string]interface{}
+		if err2 := yaml.Unmarshal(body, &m); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		mb, err3 := json.Marshal(m)
+		if err3 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		if err4 := json.Unmarshal(mb, &req); err4 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+	}
+
+	if err := trainService.AssignCars(req.TrainID, req.CarIDs); err != nil {
 		http.Error(w, fmt.Sprintf("Error assigning cars: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -286,9 +372,31 @@ func handleGenerateSwitchList(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TrainID string `json:"train_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies. Read the body and try JSON first,
+	// then fall back to YAML->map->JSON to populate the struct using json tags.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	if err := json.Unmarshal(body, &req); err == nil {
+		// ok
+	} else {
+		var m map[string]interface{}
+		if err2 := yaml.Unmarshal(body, &m); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		mb, err3 := json.Marshal(m)
+		if err3 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		if err4 := json.Unmarshal(mb, &req); err4 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	data, err := trainService.GenerateSwitch(req.TrainID)
@@ -324,9 +432,31 @@ func handleAssignToTrains(w http.ResponseWriter, r *http.Request) {
 		RespectSidingLengths bool   `json:"respect_siding_lengths"`
 		AssignDoors          bool   `json:"assign_doors"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies for export. Read body and try JSON first,
+	// then YAML->map->JSON to populate struct using json tags.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	if err := json.Unmarshal(body, &req); err == nil {
+		// ok
+	} else {
+		var m map[string]interface{}
+		if err2 := yaml.Unmarshal(body, &m); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		mb, err3 := json.Marshal(m)
+		if err3 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		if err4 := json.Unmarshal(mb, &req); err4 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	result, err := assignmentService.AssignCarsToTrains(req.LayoutID, req.RespectSidingLengths, req.AssignDoors)
@@ -418,9 +548,31 @@ func handleExportLayout(w http.ResponseWriter, r *http.Request) {
 		Notes             string   `json:"notes"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Accept either JSON or YAML request bodies for export. Read body and try JSON first,
+	// then YAML->map->JSON to populate struct using json tags.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	if err := json.Unmarshal(body, &req); err == nil {
+		// ok
+	} else {
+		var m map[string]interface{}
+		if err2 := yaml.Unmarshal(body, &m); err2 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		mb, err3 := json.Marshal(m)
+		if err3 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		if err4 := json.Unmarshal(mb, &req); err4 != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	if req.LayoutID == "" {

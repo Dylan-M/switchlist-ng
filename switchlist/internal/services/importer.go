@@ -86,34 +86,65 @@ func NewImporter() *Importer {
 
 // ParseExportData parses YAML export data, handling compression
 func (im *Importer) ParseExportData(data []byte) (*ExportFormat, error) {
-	// Check if data is compressed (gzip magic bytes: 1f 8b)
-	if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
-		// Try base64 decode first
-		decoded, err := base64.StdEncoding.DecodeString(string(data))
-		if err == nil {
-			data = decoded
-		}
-		// Decompress gzip
-		reader, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return nil, fmt.Errorf("failed to read gzip data: %w", err)
-		}
-		defer reader.Close()
-
-		buf := new(bytes.Buffer)
-		if _, err := buf.ReadFrom(reader); err != nil {
-			return nil, fmt.Errorf("failed to decompress data: %w", err)
-		}
-		data = buf.Bytes()
-	}
-
-	// Parse YAML
+	// First, try to parse YAML directly (handles uncompressed exports)
 	export := &ExportFormat{}
-	if err := yaml.Unmarshal(data, export); err != nil {
-		return nil, fmt.Errorf("failed to parse YAML: %w", err)
-	}
+	if err := yaml.Unmarshal(data, export); err == nil {
+		return export, nil
+	} else {
+		// Preserve YAML error for clearer messages if other attempts fail
+		yamlErr := err
 
-	return export, nil
+		// If data is raw gzipped bytes (starts with gzip magic), decompress and try again
+		if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
+			reader, err := gzip.NewReader(bytes.NewReader(data))
+			if err != nil {
+				return nil, fmt.Errorf("failed to read gzip data: %w", err)
+			}
+			defer reader.Close()
+
+			buf := new(bytes.Buffer)
+			if _, err := buf.ReadFrom(reader); err != nil {
+				return nil, fmt.Errorf("failed to decompress data: %w", err)
+			}
+			decoded := buf.Bytes()
+
+			export = &ExportFormat{}
+			if err := yaml.Unmarshal(decoded, export); err != nil {
+				return nil, fmt.Errorf("failed to parse YAML after gzip decompress: %w", err)
+			}
+			return export, nil
+		}
+
+		// Otherwise, data may be base64-encoded. Try decoding it.
+		decoded, err := base64.StdEncoding.DecodeString(string(data))
+		if err != nil {
+			// Neither YAML, raw gzip, nor base64 — return original YAML error
+			return nil, fmt.Errorf("failed to parse YAML: %w", yamlErr)
+		}
+
+		// If decoded data is gzip-compressed, decompress it
+		if len(decoded) >= 2 && decoded[0] == 0x1f && decoded[1] == 0x8b {
+			reader, err := gzip.NewReader(bytes.NewReader(decoded))
+			if err != nil {
+				return nil, fmt.Errorf("failed to read gzip data: %w", err)
+			}
+			defer reader.Close()
+
+			buf := new(bytes.Buffer)
+			if _, err := buf.ReadFrom(reader); err != nil {
+				return nil, fmt.Errorf("failed to decompress data: %w", err)
+			}
+			decoded = buf.Bytes()
+		}
+
+		// Try to unmarshal the decoded (and possibly decompressed) bytes as YAML
+		export = &ExportFormat{}
+		if err := yaml.Unmarshal(decoded, export); err != nil {
+			return nil, fmt.Errorf("failed to parse YAML after base64/gzip decode: %w", err)
+		}
+
+		return export, nil
+	}
 }
 
 // ImportLayout imports data from an ExportFormat into target layout

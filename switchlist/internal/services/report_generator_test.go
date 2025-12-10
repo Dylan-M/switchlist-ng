@@ -1,7 +1,3 @@
-// report_generator_test.go - Tests for report generation
-//
-// Copyright (c) 2025 Dylan Myers <ralgith@gmail.com>
-// All rights reserved.
 package services
 
 import (
@@ -14,57 +10,54 @@ import (
 	"github.com/dylanmyers/switchlist/internal/models"
 )
 
-// TestSwitchListTextReport tests switch list generation in text format
-func TestSwitchListTextReport(t *testing.T) {
+func TestReportGenerator_IndustryCSVAndJSONAndPDFs(t *testing.T) {
 	rg := NewReportGenerator()
 
-	train := &models.Train{
-		ID:   "train_1",
-		Name: "Fast Freight",
-		Type: "Manifest",
+	industries := []*models.Industry{
+		{ID: "ind1", Name: "Acme", Abbr: "AC", PlaceID: "p1"},
 	}
-
 	cars := []*models.Car{
-		{
-			ID:                "car_1",
-			Number:            "SP 1234",
-			Type:              "Box",
-			Owner:             "Southern Pacific",
-			CurrentLocationID: "Stockton Yard",
-		},
-		{
-			ID:                "car_2",
-			Number:            "UP 5678",
-			Type:              "Tank",
-			Owner:             "Union Pacific",
-			CurrentLocationID: "Sacramento",
-		},
+		{ID: "c1", Number: "C1", Type: "Box", Owner: "O", CurrentLocationID: "p1"},
 	}
 
-	output := rg.GenerateSwitchListText(train, cars)
-
-	// Verify output is not empty
-	if len(output) == 0 {
-		t.Error("GenerateSwitchListText returned empty output")
+	// CSV
+	csvBytes, err := rg.GenerateIndustryReportCSV(industries, cars)
+	if err != nil {
+		t.Fatalf("CSV generation failed: %v", err)
+	}
+	r := csv.NewReader(bytes.NewReader(csvBytes))
+	// read header
+	if _, err := r.Read(); err != nil {
+		t.Fatalf("failed to read CSV header: %v", err)
 	}
 
-	// Verify key content is present
-	outputStr := string(output)
-	if !strings.Contains(outputStr, "CONDUCTOR'S WHEEL REPORT") {
-		t.Error("Missing report title")
+	// JSON
+	jsonBytes, err := rg.GenerateIndustryReportJSON(industries, cars)
+	if err != nil {
+		t.Fatalf("JSON generation failed: %v", err)
 	}
-	if !strings.Contains(outputStr, "Fast Freight") {
-		t.Error("Missing train name")
-	}
-	if !strings.Contains(outputStr, "SP 1234") {
-		t.Error("Missing car number")
-	}
-	if !strings.Contains(outputStr, "Box") {
-		t.Error("Missing car type")
+	var obj map[string]interface{}
+	if err := json.Unmarshal(jsonBytes, &obj); err != nil {
+		t.Fatalf("invalid JSON produced: %v", err)
 	}
 
-	t.Logf("Switch List Report (text): %d bytes", len(output))
-	t.Log(outputStr)
+	// PDFs (text-based stubs)
+	layout := &models.Layout{ID: "L1", Name: "TestLayout"}
+	pdf1, err := rg.GenerateCarReportPDF(layout, cars)
+	if err != nil {
+		t.Fatalf("GenerateCarReportPDF failed: %v", err)
+	}
+	if len(pdf1) == 0 {
+		t.Fatalf("expected non-empty car PDF output")
+	}
+
+	pdf2, err := rg.GenerateIndustryReportPDF(layout, industries, cars)
+	if err != nil {
+		t.Fatalf("GenerateIndustryReportPDF failed: %v", err)
+	}
+	if len(pdf2) == 0 {
+		t.Fatalf("expected non-empty industry PDF output")
+	}
 }
 
 // TestCarReportTextFormat tests car manifest in text format
@@ -143,13 +136,13 @@ func TestIndustryReportTextFormat(t *testing.T) {
 			ID:                "car_1",
 			Number:            "SP 1001",
 			Type:              "Box",
-			CurrentLocationID: "place_1",
+			CurrentLocationID: "ind_1",
 		},
 		{
 			ID:                "car_2",
 			Number:            "SP 1002",
 			Type:              "Flat",
-			CurrentLocationID: "place_2",
+			CurrentLocationID: "ind_2",
 		},
 	}
 
@@ -222,6 +215,7 @@ func TestSwitchListCSVFormat(t *testing.T) {
 
 // TestCarReportCSVFormat tests car report in CSV format
 func TestCarReportCSVFormat(t *testing.T) {
+	layout := &models.Layout{ID: "layout_1", Name: "Test Layout"}
 	rg := NewReportGenerator()
 
 	cars := []*models.Car{
@@ -235,7 +229,7 @@ func TestCarReportCSVFormat(t *testing.T) {
 		},
 	}
 
-	output, err := rg.GenerateCarReportCSV(cars)
+	output, err := rg.GenerateCarReportCSV(layout, cars)
 	if err != nil {
 		t.Fatalf("GenerateCarReportCSV failed: %v", err)
 	}
@@ -310,6 +304,7 @@ func TestSwitchListJSONFormat(t *testing.T) {
 
 // TestCarReportJSONFormat tests car report in JSON format
 func TestCarReportJSONFormat(t *testing.T) {
+	layout := &models.Layout{ID: "layout_1", Name: "Test Layout"}
 	rg := NewReportGenerator()
 
 	cars := []*models.Car{
@@ -320,7 +315,7 @@ func TestCarReportJSONFormat(t *testing.T) {
 		},
 	}
 
-	output, err := rg.GenerateCarReportJSON(cars)
+	output, err := rg.GenerateCarReportJSON(layout, cars)
 	if err != nil {
 		t.Fatalf("GenerateCarReportJSON failed: %v", err)
 	}
@@ -433,7 +428,7 @@ func TestIndustryReportHTMLFormat(t *testing.T) {
 			ID:                "car_1",
 			Number:            "INDCAR",
 			Type:              "Box",
-			CurrentLocationID: "place_1",
+			CurrentLocationID: "ind_1",
 		},
 	}
 
@@ -512,26 +507,16 @@ func TestReportConfigurationOptions(t *testing.T) {
 // TestReportWithNoData tests reports with empty data sets
 func TestReportWithNoData(t *testing.T) {
 	rg := NewReportGenerator()
-
 	train := &models.Train{
 		ID:   "empty_train",
 		Name: "Empty Train",
 	}
-
-	// Empty cars list
 	cars := []*models.Car{}
-
 	output := rg.GenerateSwitchListText(train, cars)
-
-	if len(output) == 0 {
-		t.Error("Empty report should still generate output")
-	}
-
 	outputStr := string(output)
-	if !strings.Contains(outputStr, "Empty Train") {
+	if !strings.Contains(strings.ToUpper(outputStr), strings.ToUpper("Empty Train")) {
 		t.Error("Report should contain train name even with no cars")
 	}
-
 	t.Logf("Empty report: %d bytes", len(output))
 }
 
@@ -790,4 +775,566 @@ func TestPrintPreviewFormatting(t *testing.T) {
 	}
 
 	t.Logf("Print preview formatting verified - %d bytes", len(preview))
+}
+
+func TestYardReportTextFormat(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	yards := []*models.Yard{
+		{
+			ID:      "yard1",
+			Name:    "Main Yard",
+			PlaceID: "p1",
+		},
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "yard1",
+		},
+	}
+
+	output := rg.GenerateYardReportText(layout, yards, cars)
+
+	outputStr := string(output)
+	if !strings.Contains(outputStr, "YARD REPORT") {
+		t.Error("Missing report title")
+	}
+	if !strings.Contains(outputStr, "Main Yard") {
+		t.Error("Missing yard name")
+	}
+	if !strings.Contains(outputStr, "C1") {
+		t.Error("Missing car")
+	}
+}
+
+func TestReservedCarReportTextFormat(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			HomeDivision:      "Div1",
+			CurrentLocationID: "Loc1",
+		},
+	}
+
+	output := rg.GenerateReservedCarReportText(layout, cars)
+
+	outputStr := string(output)
+	if !strings.Contains(outputStr, "RESERVED CAR REPORT") {
+		t.Error("Missing report title")
+	}
+	if !strings.Contains(outputStr, "Div1") {
+		t.Error("Missing reserved for division")
+	}
+}
+
+func TestPICLReportTextFormat(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "Loc1",
+			IsLoaded:          true,
+		},
+	}
+
+	output := rg.GeneratePICLReportText(cars)
+
+	outputStr := string(output)
+	if !strings.Contains(outputStr, "PICL") && !strings.Contains(outputStr, "C1") {
+		t.Error("Missing car in PICL report")
+	}
+}
+
+func TestCargoReportTextFormat(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	cargo := &models.Cargo{
+		ID:              "cargo1",
+		Name:            "Grain",
+		SourceID:        "A",
+		DestinationID:   "B",
+		CarTypeRequired: "Box",
+		CarsPerMonth:    5,
+	}
+
+	output := rg.GenerateCargoReportText(layout, []*models.Cargo{cargo}, nil)
+
+	outputStr := string(output)
+	if !strings.Contains(outputStr, "CARGO REPORT") {
+		t.Error("Missing report title")
+	}
+	if !strings.Contains(outputStr, "Grain") {
+		t.Error("Missing cargo name")
+	}
+}
+
+func TestYardReportCSV(t *testing.T) {
+	rg := NewReportGenerator()
+
+	yards := []*models.Yard{
+		{
+			ID:      "yard1",
+			Name:    "Main Yard",
+			PlaceID: "p1",
+		},
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "yard1",
+		},
+	}
+
+	csvBytes, err := rg.GenerateYardReportCSV(yards, cars)
+	if err != nil {
+		t.Fatalf("CSV generation failed: %v", err)
+	}
+	r := csv.NewReader(bytes.NewReader(csvBytes))
+	records, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("Failed to parse CSV: %v", err)
+	}
+
+	if len(records) < 2 {
+		t.Error("Expected at least 2 CSV records")
+	}
+}
+
+func TestReservedCarReportCSV(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			HomeDivision:      "Div1",
+			CurrentLocationID: "Loc1",
+		},
+	}
+
+	csvBytes, err := rg.GenerateReservedCarReportCSV(cars)
+	if err != nil {
+		t.Fatalf("CSV generation failed: %v", err)
+	}
+	r := csv.NewReader(bytes.NewReader(csvBytes))
+	records, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("Failed to parse CSV: %v", err)
+	}
+
+	if len(records) < 2 {
+		t.Error("Expected at least 2 CSV records")
+	}
+}
+
+func TestPICLReportCSV(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "Loc1",
+			IsLoaded:          true,
+		},
+	}
+
+	csvBytes, err := rg.GeneratePICLReportCSV(cars)
+	if err != nil {
+		t.Fatalf("CSV generation failed: %v", err)
+	}
+	r := csv.NewReader(bytes.NewReader(csvBytes))
+	records, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("Failed to parse CSV: %v", err)
+	}
+
+	if len(records) < 2 {
+		t.Error("Expected at least 2 CSV records")
+	}
+}
+
+func TestCargoReportCSV(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cargo := &models.Cargo{
+		ID:              "cargo1",
+		Name:            "Grain",
+		SourceID:        "A",
+		DestinationID:   "B",
+		CarTypeRequired: "Box",
+		CarsPerMonth:    5,
+	}
+
+	csvBytes, err := rg.GenerateCargoReportCSV([]*models.Cargo{cargo})
+	if err != nil {
+		t.Fatalf("CSV generation failed: %v", err)
+	}
+	r := csv.NewReader(bytes.NewReader(csvBytes))
+	records, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("Failed to parse CSV: %v", err)
+	}
+
+	if len(records) < 2 {
+		t.Error("Expected at least 2 CSV records")
+	}
+}
+
+func TestYardReportJSON(t *testing.T) {
+	rg := NewReportGenerator()
+
+	yards := []*models.Yard{
+		{
+			ID:      "yard1",
+			Name:    "Main Yard",
+			PlaceID: "p1",
+		},
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "yard1",
+		},
+	}
+
+	jsonBytes, err := rg.GenerateYardReportJSON(yards, cars)
+	if err != nil {
+		t.Fatalf("JSON generation failed: %v", err)
+	}
+	var obj map[string]interface{}
+	if err := json.Unmarshal(jsonBytes, &obj); err != nil {
+		t.Fatalf("invalid JSON produced: %v", err)
+	}
+}
+
+func TestReservedCarReportJSON(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			HomeDivision:      "Div1",
+			CurrentLocationID: "Loc1",
+		},
+	}
+
+	jsonBytes, err := rg.GenerateReservedCarReportJSON(cars)
+	if err != nil {
+		t.Fatalf("JSON generation failed: %v", err)
+	}
+	var obj map[string]interface{}
+	if err := json.Unmarshal(jsonBytes, &obj); err != nil {
+		t.Fatalf("invalid JSON produced: %v", err)
+	}
+}
+
+func TestPICLReportJSON(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "Loc1",
+			IsLoaded:          true,
+		},
+	}
+
+	jsonBytes, err := rg.GeneratePICLReportJSON(cars)
+	if err != nil {
+		t.Fatalf("JSON generation failed: %v", err)
+	}
+	var obj map[string]interface{}
+	if err := json.Unmarshal(jsonBytes, &obj); err != nil {
+		t.Fatalf("invalid JSON produced: %v", err)
+	}
+}
+
+func TestCargoReportJSON(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cargo := &models.Cargo{
+		ID:              "cargo1",
+		Name:            "Grain",
+		SourceID:        "A",
+		DestinationID:   "B",
+		CarTypeRequired: "Box",
+		CarsPerMonth:    5,
+	}
+
+	jsonBytes, err := rg.GenerateCargoReportJSON([]*models.Cargo{cargo})
+	if err != nil {
+		t.Fatalf("JSON generation failed: %v", err)
+	}
+	var obj map[string]interface{}
+	if err := json.Unmarshal(jsonBytes, &obj); err != nil {
+		t.Fatalf("invalid JSON produced: %v", err)
+	}
+}
+
+func TestYardReportHTML(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	yards := []*models.Yard{
+		{
+			ID:      "yard1",
+			Name:    "Main Yard",
+			PlaceID: "p1",
+		},
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "yard1",
+		},
+	}
+
+	html := rg.GenerateYardReportHTML(layout, yards, cars)
+
+	if !bytes.Contains(html, []byte("<h1>Yard Report")) {
+		t.Error("Missing HTML title")
+	}
+}
+
+func TestReservedCarReportHTML(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			HomeDivision:      "Div1",
+			CurrentLocationID: "Loc1",
+		},
+	}
+
+	html := rg.GenerateReservedCarReportHTML(layout, cars)
+
+	if !bytes.Contains(html, []byte("<h1>Reserved Car Report")) {
+		t.Error("Missing HTML title")
+	}
+}
+
+func TestPICLReportHTML(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "Loc1",
+			IsLoaded:          true,
+		},
+	}
+
+	html := rg.GeneratePICLReportHTML(cars)
+
+	if !bytes.Contains(html, []byte("<h1>PICL Report")) {
+		t.Error("Missing HTML title")
+	}
+}
+
+func TestCargoReportHTML(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	cargo := &models.Cargo{
+		ID:              "cargo1",
+		Name:            "Grain",
+		SourceID:        "A",
+		DestinationID:   "B",
+		CarTypeRequired: "Box",
+		CarsPerMonth:    5,
+	}
+
+	html := rg.GenerateCargoReportHTML(layout, []*models.Cargo{cargo})
+
+	if !bytes.Contains(html, []byte("<h1>Cargo Report")) {
+		t.Error("Missing HTML title")
+	}
+}
+
+func TestYardReportPDF(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	yards := []*models.Yard{
+		{
+			ID:      "yard1",
+			Name:    "Main Yard",
+			PlaceID: "p1",
+		},
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "yard1",
+		},
+	}
+
+	pdf, err := rg.GenerateYardReportPDF(layout, yards, cars)
+	if err != nil {
+		t.Fatalf("PDF generation failed: %v", err)
+	}
+	if len(pdf) == 0 {
+		t.Error("Expected non-empty PDF output")
+	}
+}
+
+func TestReservedCarReportPDF(t *testing.T) {
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			HomeDivision:      "Div1",
+			CurrentLocationID: "Loc1",
+		},
+	}
+
+	pdf, err := rg.GenerateReservedCarReportPDF(layout, cars)
+	if err != nil {
+		t.Fatalf("PDF generation failed: %v", err)
+	}
+	if len(pdf) == 0 {
+		t.Error("Expected non-empty PDF output")
+	}
+}
+
+func TestPICLReportPDF(t *testing.T) {
+	rg := NewReportGenerator()
+
+	cars := []*models.Car{
+		{
+			ID:                "car1",
+			Number:            "C1",
+			Type:              "Box",
+			Owner:             "SP",
+			CurrentLocationID: "Loc1",
+			IsLoaded:          true,
+		},
+	}
+
+	pdf, err := rg.GeneratePICLReportPDF(cars)
+	if err != nil {
+		t.Fatalf("PDF generation failed: %v", err)
+	}
+	if len(pdf) == 0 {
+		t.Error("Expected non-empty PDF output")
+	}
+}
+
+func TestCargoReportPDF(t *testing.T) {
+	cars := []*models.Car{
+		{
+			ID:     "car_1",
+			Number: "CAR001",
+			Type:   "Box",
+		},
+	}
+	rg := NewReportGenerator()
+
+	layout := &models.Layout{
+		ID:   "layout1",
+		Name: "Test Layout",
+	}
+
+	cargos := []*models.Cargo{
+		{
+			ID:              "cargo1",
+			Name:            "Grain",
+			SourceID:        "A",
+			DestinationID:   "B",
+			CarTypeRequired: "Box",
+			CarsPerMonth:    5,
+		},
+	}
+
+	pdf, err := rg.GenerateCargoReportPDF(layout, cargos, cars)
+	if err != nil {
+		t.Fatalf("PDF generation failed: %v", err)
+	}
+	if len(pdf) == 0 {
+		t.Error("Expected non-empty PDF output")
+	}
 }

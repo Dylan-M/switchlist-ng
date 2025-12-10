@@ -165,10 +165,10 @@ release:
     name: switchlist
   draft: false
   prerelease: auto
-  name_template: 'SwitchList {{.Version}}'
+  name_template: 'SwitchList-NG {{.Version}}'
   mode: 'replace'
   header: |
-    ## SwitchList {{.Version}}
+    ## SwitchList-NG {{.Version}}
 
     This release includes cross-platform native applications for Windows, macOS, and Linux.
 

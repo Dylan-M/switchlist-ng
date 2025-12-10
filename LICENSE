@@ -1,7 +1,7 @@
 BSD 2-Clause License
 
-Copyright (c) 2005, Robert Bowdidge (Original SwitchList)
-Copyright (c) 2025, Dylan Myers <ralgith@gmail.com> (SwitchList-NG Cross-Platform Port)
+Copyright (c) 2005, Robert Bowdidge (Original SwitchList-NG)
+Copyright (c) 2025, Dylan Myers <ralgith@gmail.com> (SwitchList-NG-NG Cross-Platform Port)
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -56,7 +56,7 @@ MIT, Apache 2.0, and BSD 3-Clause are all more permissive than BSD 2-Clause.
 No GPL, AGPL, or commercial licenses are used.
 
 ARCHITECTURE NOTE:
-SwitchList is distributed as a native desktop application including:
+SwitchList-NG is distributed as a native desktop application including:
 - Native Fyne GUI for cross-platform desktop UI (requires CGO for graphics rendering)
 - Embedded HTTP server with REST API
 - Embedded React WebUI (served from HTTP server)

@@ -1,0 +1,53 @@
+# Go build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go coverage tool output
+*.out
+
+# Vendor directory
+/vendor/
+
+# Go workspace file
+/go.work
+
+# Go build cache
+/build/
+
+# IDE/editor files
+.idea/
+*.iml
+.vscode/
+
+# Node modules (React)
+node_modules/
+
+# Build output (React)
+build/
+dist/
+
+# Log files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Fyne build output
+fyne_*_app
+fyne_*_test
+*.fyne
+
+# Misc
+.env
+.env.*
+
+# Ignore coverage files
+golang-coverage.out
+coverage/

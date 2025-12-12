@@ -1,29 +1,39 @@
 name: Release Smoke Test
 
 on:
-  workflow_dispatch: {}
+  workflow_run:
+    workflows: ["Build Artifacts"]
+    types: [completed]
 
 jobs:
   release-smoke:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Go
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Set up Go 1.21
         uses: actions/setup-go@v4
         with:
-          go-version: '1.20'
+          go-version: '1.21'
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update && sudo apt-get install -y curl
+      - name: Install Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
-      - name: Install goreleaser
+      - name: Install GoReleaser
         run: |
-          curl -sL https://goreleaser.com/static/install.sh | sh
+          go install github.com/goreleaser/goreleaser@latest
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
 
-      - name: Run packaging smoke tests (Makefile)
-        run: |
-          make install-deps || true
-          make package-smoke
+      - name: Run package-smoke-local
+        run: make package-smoke-local

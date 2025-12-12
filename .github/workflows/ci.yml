@@ -11,6 +11,8 @@ on:
         description: 'Which release mode to run: snapshot, release-test, release, alpha, beta'
         required: false
         default: 'snapshot'
+  pull_request:
+    branches: [ master ]
 concurrency:
   group: build-artifacts-${{ github.ref }}
   cancel-in-progress: false
@@ -235,21 +237,115 @@ jobs:
               ;;
           esac
 
-  dispatch-smoke:
-    name: Dispatch Release Smoke
-    needs: [build-linux, build-macos, build-windows]
+  smoke:
+    name: Smoke tests (local packaging)
+    needs: [build-linux]
     runs-on: ubuntu-latest
-    if: ${{ always() }}
+    if: ${{ needs.build-linux.result == 'success' }}
     steps:
-      - name: Dispatch smoke workflow when Linux build job succeeded
-        if: ${{ needs.build-linux.result == 'success' }}
-        uses: actions/github-script@v6
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
         with:
-          script: |
-            github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: 'release-smoke.yml',
-              ref: context.ref,
-              inputs: { source_run_id: String(process.env.GITHUB_RUN_ID) }
-            })
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Set up Go 1.21
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Install Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Xvfb and system GUI deps
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev libglvnd-dev libegl1-mesa-dev libxcb1-dev
+          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig" >> $GITHUB_ENV
+
+      - name: Install GoReleaser
+        run: |
+          GOBIN="$HOME/.local/bin"; mkdir -p "$GOBIN"
+          GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
+          echo "$GOBIN" >> $GITHUB_PATH
+
+      - name: Run package-smoke-local under Xvfb
+        run: |
+          xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' make package-smoke-local
+
+  ci-smoke:
+    name: CI Smoke Test
+    runs-on: ubuntu-latest
+    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.4'
+      - name: Install dependencies
+        run: go mod tidy
+      - name: Build
+        run: go build ./...
+      - name: Run tests
+        run: go test ./... -v
+      - name: Check code formatting
+        run: go fmt ./...
+      - name: Lint
+        run: go vet ./...
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25'
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v5
+        with:
+          distribution: goreleaser
+          version: latest
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: release-artifacts
+          path: dist/
+
+  publish-aur:
+    name: Publish to AUR
+    runs-on: ubuntu-latest
+    needs: release
+    if: ${{ success() }}
+    steps:
+      - name: Publish AUR package
+        uses: KSXGitHub/github-action-push-aur@master
+        with:
+          pkgname: switchlist-bin
+          pkgbuild: ./PKGBUILD
+          commit_username: ${{ secrets.AUR_USER }}
+          commit_email: ${{ secrets.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_KEY }}
+          force_push: 'true'

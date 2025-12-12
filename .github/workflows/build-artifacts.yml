@@ -93,6 +93,7 @@ jobs:
               inputs: { source_run_id: String(process.env.GITHUB_RUN_ID) }
             })
 
+
   build-macos:
     name: Build macOS artifacts
     needs: prepare-ui
@@ -233,3 +234,22 @@ jobs:
               goreleaser release --snapshot --clean --config $$CFG
               ;;
           esac
+
+      dispatch-smoke:
+        name: Dispatch Release Smoke
+        needs: [build-linux, build-macos, build-windows]
+        runs-on: ubuntu-latest
+        if: ${{ always() }}
+        steps:
+          - name: Dispatch smoke workflow when Linux build job succeeded
+            if: ${{ needs.build-linux.result == 'success' }}
+            uses: actions/github-script@v6
+            with:
+              script: |
+                github.rest.actions.createWorkflowDispatch({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  workflow_id: 'release-smoke.yml',
+                  ref: context.ref,
+                  inputs: { source_run_id: String(process.env.GITHUB_RUN_ID) }
+                })

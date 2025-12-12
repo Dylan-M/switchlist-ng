@@ -1,107 +1,46 @@
 name: Release Smoke Test
 
 on:
-  workflow_run:
-    workflows: ["Build Artifacts"]
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: 'Run id of the Build Artifacts run to download artifacts from'
+        required: true
 
 jobs:
   release-smoke:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
-        - name: Guard: ensure triggering Build Artifacts run is latest and no others in-progress
-        id: guard
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TRIGGER_ID: ${{ github.event.workflow_run.id }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -eux
-          SKIP=$(python3 - <<'PY'
-    import os,sys,json,urllib.request,datetime
-    token=os.environ['GITHUB_TOKEN']
-    owner_repo=os.environ['REPO']
-    owner,repo=owner_repo.split('/')
-    branch=os.environ['BRANCH']
-    trigger_id=int(os.environ['TRIGGER_ID'])
-
-    # fetch the triggering run to get its created_at
-    run_url=f"https://api.github.com/repos/{owner}/{repo}/actions/runs/{trigger_id}"
-    req=urllib.request.Request(run_url, headers={'Authorization':f'token {token}','Accept':'application/vnd.github.v3+json'})
-    trigger=json.load(urllib.request.urlopen(req))
-    trigger_created=trigger.get('workflow_run', trigger).get('created_at')
-    if not trigger_created:
-      print('true')
-      sys.exit(0)
-    trigger_dt=datetime.datetime.fromisoformat(trigger_created.replace('Z','+00:00'))
-
-    # list recent runs for this workflow file
-    url=f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/build-artifacts.yml/runs?branch={branch}&per_page=50"
-    req=urllib.request.Request(url, headers={'Authorization':f'token {token}','Accept':'application/vnd.github.v3+json'})
-    data=json.load(urllib.request.urlopen(req))
-    runs=data.get('workflow_runs',[])
-    for r in runs:
-      # skip the trigger itself
-      if r.get('id') == trigger_id:
-        continue
-      # if there exists a run created after the trigger that is not completed, skip
-      created = r.get('created_at')
-      if not created:
-        continue
-      created_dt = datetime.datetime.fromisoformat(created.replace('Z','+00:00'))
-      if created_dt > trigger_dt and r.get('status') in ('in_progress','queued','requested'):
-        print('true')
-        sys.exit(0)
-      # if there is any earlier run still in progress, also skip
-      if r.get('status') in ('in_progress','queued','requested'):
-        print('true')
-        sys.exit(0)
-
-    print('false')
-    PY
-    )
-          echo "skip=$SKIP" >> $GITHUB_OUTPUT
-
-      - name: Stop early if not latest Build Artifacts
-        if: ${{ steps.guard.outputs.skip == 'true' }}
-        run: |
-          echo "Triggering Build Artifacts run is not the latest or another run is in-progress; skipping smoke tests."
-          exit 0
       - name: Checkout
-        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/checkout@v4
 
       - name: Download frontend_dist
-        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/download-artifact@v4
         with:
           name: frontend_dist
           path: frontend_dist
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.inputs.source_run_id }}
 
       - name: Set up Go 1.21
-        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/setup-go@v4
         with:
           go-version: '1.21'
 
       - name: Install Node 20
-        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
       - name: Install Xvfb and GoReleaser
-        if: ${{ steps.guard.outputs.skip != 'true' }}
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y xvfb
-          go install github.com/goreleaser/goreleaser@latest
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          sudo apt-get install -y xvfb pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev
+          GOBIN="$HOME/.local/bin"; mkdir -p "$GOBIN"
+          GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
+          echo "$GOBIN" >> $GITHUB_PATH
 
       - name: Run package-smoke-local under Xvfb
-        if: ${{ steps.guard.outputs.skip != 'true' }}
         run: |
           xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' make package-smoke-local

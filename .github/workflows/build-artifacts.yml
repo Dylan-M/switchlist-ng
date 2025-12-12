@@ -11,12 +11,11 @@ on:
         description: 'Which release mode to run: snapshot, release-test, release, alpha, beta'
         required: false
         default: 'snapshot'
+concurrency:
+  group: build-artifacts-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  concurrency:
-    group: build-artifacts-${{ github.ref }}
-    cancel-in-progress: false
-
   prepare-ui:
     name: Prepare UI
     runs-on: ubuntu-latest

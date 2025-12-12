@@ -65,6 +65,14 @@ jobs:
       - name: Tidy Go modules
         run: go mod tidy
 
+      - name: Install system dependencies for GUI builds (Linux)
+        if: ${{ always() }}
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev
+
       - name: Run GoReleaser (Linux) using action
         uses: goreleaser/goreleaser-action@v1
         with:
@@ -94,12 +102,20 @@ jobs:
       - name: Tidy Go modules
         run: go mod tidy
 
-      - name: Run GoReleaser (macOS) using action
-        uses: goreleaser/goreleaser-action@v1
-        with:
-          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.mac.yaml' || 'release --snapshot --clean --config .goreleaser.mac.yaml' }}
+      - name: Install GoReleaser and run (macOS)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOBIN: ${{ github.workspace }}/.goreleaser/bin
+        run: |
+          set -eux
+          mkdir -p "$GOBIN"
+          GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser@v2.13.1
+          export PATH="$GOBIN:$PATH"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            goreleaser release --clean --config .goreleaser.mac.yaml
+          else
+            goreleaser release --snapshot --clean --config .goreleaser.mac.yaml
+          fi
 
   build-windows:
     name: Build Windows artifacts

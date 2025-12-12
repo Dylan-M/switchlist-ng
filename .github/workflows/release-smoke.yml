@@ -36,7 +36,9 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y xvfb pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
             libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
-            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev libglvnd-dev libegl1-mesa-dev libxcb1-dev
+          # Ensure pkg-config can find system .pc files
+          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig" >> $GITHUB_ENV
           GOBIN="$HOME/.local/bin"; mkdir -p "$GOBIN"
           GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
           echo "$GOBIN" >> $GITHUB_PATH

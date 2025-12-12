@@ -1,27 +1,42 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"gopkg.in/yaml.v3"
 )
 
 const port = 7713
 
 var (
+	// Build metadata - set at build time with -ldflags
+	// Exported build variables used by GoReleaser/ldflags
+	Version = "dev"
+	Commit  = "none"
+	Date    = "unknown"
+
 	layoutService     *services.LayoutService
 	trainService      *services.TrainService
 	carService        *services.CarService
 	industryService   *services.IndustryService
 	assignmentService *services.AssignmentService
+	// CLI flags controlling server/WebUI startup
+	enableAPI   bool
+	enableWebUI bool
 )
 
 func init() {
@@ -33,15 +48,39 @@ func init() {
 }
 
 func main() {
+	// Parse CLI flags early so startup behavior can be controlled
+	// By default the REST API and Web UI are disabled; enable with --api and/or --webui
+	flag.BoolVar(&enableAPI, "api", false, "Enable REST API server (disabled by default)")
+	flag.BoolVar(&enableWebUI, "webui", false, "Serve the Web UI frontend (disabled by default). Implies --api")
+	versionFlag := flag.Bool("version", false, "Print version and exit")
+	flag.Parse()
+
+	// If user only wants the version, print it and exit immediately.
+	if versionFlag != nil && *versionFlag {
+		fmt.Printf("SwitchList-NG %s (commit: %s, built: %s)\n", Version, Commit, Date)
+		return
+	}
+
+	// If user requested the Web UI, ensure API server is enabled to serve it
+	if enableWebUI && !enableAPI {
+		enableAPI = true
+	}
+
 	// Initialize logger
 	logger.Info("Starting SwitchList-NG application")
+
+	// Initialize OpenTelemetry TracerProvider (defaults)
+	tp := sdktrace.NewTracerProvider()
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+	otel.SetTracerProvider(tp)
 
 	// Test mode shortcut: when running tests we may not want to start servers.
 	// Setting SWITCHLIST_TEST_MODE=true will initialize DB and exit quickly
 	// which allows tests to exercise main() without blocking.
 	if os.Getenv("SWITCHLIST_TEST_MODE") == "true" {
 		if err := db.InitDatabase(); err != nil {
-			log.Fatalf("Failed to initialize database: %v", err)
+			logger.Error("[main] Failed to initialize database in test mode: ", err)
+			os.Exit(1)
 		}
 		db.Close()
 		logger.Info("Exiting early due to SWITCHLIST_TEST_MODE")
@@ -50,14 +89,19 @@ func main() {
 
 	// Initialize database
 	if err := db.InitDatabase(); err != nil {
-		log.Fatalf("Failed to initialize database: %v", err)
+		logger.Error("[main] Failed to initialize database: ", err)
+		os.Exit(1)
 	}
 	defer db.Close()
 
 	logger.Info("Database initialized successfully")
 
-	// Start HTTP API server in a goroutine
-	go startAPIServer()
+	// Start HTTP API server if explicitly enabled via CLI flag (or implied by --webui)
+	if enableAPI {
+		go startAPIServer()
+	} else {
+		logger.Debug("REST API disabled by default; use --api to enable")
+	}
 
 	// Start Fyne GUI (blocks until window is closed)
 	startFyneUI()
@@ -69,6 +113,43 @@ func main() {
 // startAPIServer runs the REST API on port 7713
 func startAPIServer() {
 	// Setup HTTP API routes
+	// Provide a simple API root and a minimal OpenAPI JSON for basic browsing/Swagger UI.
+	http.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{
+  "message": "SwitchList-NG API",
+  "swagger": "/api/swagger.json",
+  "endpoints": [
+	{"path": "/api/layouts", "method": "GET"},
+	{"path": "/api/layouts/create", "method": "POST"},
+	{"path": "/api/trains", "method": "GET"},
+	{"path": "/api/trains/create", "method": "POST"},
+	{"path": "/api/cars", "method": "GET"},
+	{"path": "/api/cars/create", "method": "POST"}
+  ]
+}`))
+	})
+
+	http.HandleFunc("/api/swagger.json", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		// Minimal OpenAPI 3.0 JSON describing a subset of the API for browser discovery
+		w.Write([]byte(`{"openapi":"3.0.0","info":{"title":"SwitchList-NG API","version":"1.0.0"},"paths":{
+  "/api/layouts":{"get":{"summary":"List layouts","responses":{"200":{"description":"OK"}}}},
+  "/api/layouts/create":{"post":{"summary":"Create layout","responses":{"201":{"description":"Created"}}}},
+  "/api/trains":{"get":{"summary":"List trains","parameters":[{"name":"layout_id","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"OK"}}}},
+  "/api/trains/create":{"post":{"summary":"Create train","responses":{"201":{"description":"Created"}}}},
+  "/api/cars":{"get":{"summary":"List cars","parameters":[{"name":"layout_id","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"OK"}}}},
+  "/api/cars/create":{"post":{"summary":"Create car","responses":{"201":{"description":"Created"}}}}
+}}`))
+	})
 	http.HandleFunc("/api/layouts", handleGetLayouts)
 	http.HandleFunc("/api/layouts/create", handleCreateLayout)
 	http.HandleFunc("/api/trains", handleGetTrains)
@@ -77,7 +158,7 @@ func startAPIServer() {
 	http.HandleFunc("/api/cars/create", handleCreateCar)
 	http.HandleFunc("/api/industries", handleGetIndustries)
 	http.HandleFunc("/api/assign-cars", handleAssignCars)
-	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchList-NG)
+	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchListNG)
 	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
 	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
 	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
@@ -85,11 +166,23 @@ func startAPIServer() {
 	http.HandleFunc("/api/import/layout", handleImportLayout)
 	http.HandleFunc("/api/export/stats", handleExportStats)
 	http.HandleFunc("/health", handleHealth)
+	http.HandleFunc("/readiness", handleReadiness)
+	// Prometheus metrics endpoint
+	http.Handle("/metrics", promhttp.Handler())
 
-	// Serve React frontend from ./dist directory if it exists
-	// This allows access to the web UI from http://localhost:7713
-	logger.Info("Attempting to serve React frontend from ./dist")
-	http.Handle("/", http.FileServer(http.Dir("./dist")))
+	// Serve React frontend from ./frontend_dist (preferred) or ./dist fallback, unless disabled
+	if !enableWebUI {
+		logger.Info("Web UI disabled (default); set --webui to enable and serve frontend")
+	} else {
+		logger.Info("Attempting to serve React frontend from ./frontend_dist or ./dist")
+		if _, err := os.Stat("./frontend_dist"); err == nil {
+			logger.Info("Serving frontend from ./frontend_dist")
+			http.Handle("/", http.FileServer(http.Dir("./frontend_dist")))
+		} else {
+			logger.Info("Serving frontend from ./dist (fallback)")
+			http.Handle("/", http.FileServer(http.Dir("./dist")))
+		}
+	}
 
 	// Start server on all interfaces
 	addr := fmt.Sprintf("0.0.0.0:%d", port)
@@ -363,7 +456,7 @@ func handleAssignCars(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func handleGenerateSwitchList-NG(w http.ResponseWriter, r *http.Request) {
+func handleGenerateSwitchListNG(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -418,6 +511,18 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "healthy",
+	})
+}
+
+// Readiness handler for production readiness checks
+func handleReadiness(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"status": "ready",
 	})
 }
 

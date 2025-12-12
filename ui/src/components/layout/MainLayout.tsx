@@ -3,9 +3,9 @@ import {
   Box,
   Flex,
   VStack,
-  HStack,
   Text,
   Button,
+  Link,
 } from '@chakra-ui/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -74,18 +74,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
         {/* Footer */}
         <VStack gap={3} p={4} align="stretch">
-          <Button
-            as="a"
-            href={`${window.location.protocol}//${window.location.host}/api`}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="outline"
-            colorScheme="blue"
-            size="sm"
-            fontSize="xs"
-          >
-            API Documentation
-          </Button>
+          <Link href={`${window.location.protocol}//${window.location.host}/api`} target="_blank" rel="noopener noreferrer">
+            <Button variant="outline" colorScheme="blue" size="sm" fontSize="xs" width="full">
+              API Documentation
+            </Button>
+          </Link>
           <Text fontSize="xs" color="gray.500" textAlign="center">
             v1.0.0
           </Text>

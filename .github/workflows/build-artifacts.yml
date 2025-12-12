@@ -1,0 +1,227 @@
+name: Build Artifacts
+
+on:
+  push:
+    # Trigger on pushes to any branch except 'main' so snapshots run for feature/PR branches
+    branches-ignore: [ main ]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Which release mode to run: snapshot, release-test, release, alpha, beta'
+        required: false
+        default: 'snapshot'
+
+jobs:
+  prepare-ui:
+    name: Prepare UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install UI dependencies and build
+        run: |
+          cd ui
+          npm ci
+          npm run build
+
+      - name: Copy UI build to frontend_dist
+        run: |
+          if [ -d ui/dist ]; then mkdir -p frontend_dist && cp -r ui/dist/* frontend_dist/; fi
+
+      - name: Upload frontend_dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+  build-linux:
+    name: Build Linux artifacts
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install GoReleaser
+        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
+
+      - name: Run GoReleaser (Linux)
+        env:
+          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          CFG=.goreleaser.yaml
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" =~ ^refs/tags/v ]]; then
+            goreleaser release --clean --config $$CFG
+          else
+            goreleaser release --snapshot --clean --config $$CFG
+          fi
+
+  build-macos:
+    name: Build macOS artifacts
+    runs-on: macos-latest
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install GoReleaser
+        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
+
+      - name: Run GoReleaser (macOS)
+        env:
+          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          # On macOS we need CGO and native libs available; runner provides required toolchain
+          CFG=.goreleaser.mac.yaml
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" =~ ^refs/tags/v ]]; then
+            goreleaser release --clean --config $$CFG
+          else
+            goreleaser release --snapshot --clean --config $$CFG
+          fi
+
+  build-windows:
+    name: Build Windows artifacts
+    runs-on: windows-latest
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install GoReleaser
+        shell: bash
+        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
+
+      - name: Run GoReleaser (Windows)
+        shell: bash
+        env:
+          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          CFG=.goreleaser.yaml
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" =~ ^refs/tags/v ]]; then
+            goreleaser release --clean --config $$CFG
+          else
+            goreleaser release --snapshot --clean --config $$CFG
+          fi
+
+
+  release_control:
+    name: Release Control
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install GoReleaser
+        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
+
+      - name: Prepare goreleaser config and run
+        env:
+          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          MODE="${{ github.event.inputs.mode || 'snapshot' }}"
+          echo "Selected mode: $$MODE"
+
+          # Default config path
+          CFG=.goreleaser.yaml
+
+          case "$$MODE" in
+            release-test)
+              echo "Running release-test: build artifacts but do not publish"
+              goreleaser release --clean --skip-publish --config $$CFG
+              ;;
+            release)
+              echo "Running full release (publish)"
+              goreleaser release --clean --config $$CFG
+              ;;
+            alpha)
+              echo "Running alpha release (draft + prerelease)"
+              TMPCFG=$$(mktemp .goreleaser.alpha.XXXX.yaml)
+              # Set prerelease and draft flags in a temp config
+              awk ' { print } ' $$CFG > $$TMPCFG
+              # Force draft: true and prerelease: true under 'release:' section
+              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: true\n  prerelease: true\n/ if $.==1' $$TMPCFG > $$TMPCFG.tmp || true
+              mv $$TMPCFG.tmp $$TMPCFG || true
+              goreleaser release --clean --config $$TMPCFG
+              rm -f $$TMPCFG
+              ;;
+            beta)
+              echo "Running beta release (prerelease=true, draft=false)"
+              TMPCFG=$$(mktemp .goreleaser.beta.XXXX.yaml)
+              awk ' { print } ' $$CFG > $$TMPCFG
+              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: false\n  prerelease: true\n/ if $.==1' $$TMPCFG > $$TMPCFG.tmp || true
+              mv $$TMPCFG.tmp $$TMPCFG || true
+              goreleaser release --clean --config $$TMPCFG
+              rm -f $$TMPCFG
+              ;;
+            *)
+              echo "Default: running snapshot"
+              goreleaser release --snapshot --clean --config $$CFG
+              ;;
+          esac

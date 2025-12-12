@@ -17,6 +17,8 @@
 
 # Go build cache
 /build/
+.cache/
+.config/
 
 # IDE/editor files
 .idea/
@@ -29,6 +31,7 @@ node_modules/
 # Build output (React)
 build/
 dist/
+frontend_dist/
 
 # Log files
 npm-debug.log*
@@ -54,3 +57,6 @@ coverage/
 
 # Special implementation files
 implementation/
+
+# SwitchList-NG Database
+.switchlist-ng/

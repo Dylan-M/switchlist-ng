@@ -30,7 +30,9 @@
 package services
 
 import (
+	"bytes"
 	"fmt"
+	"time"
 
 	"github.com/Dylan-M/switchlist-ng/internal/algorithms"
 	"github.com/Dylan-M/switchlist-ng/internal/db"
@@ -111,8 +113,49 @@ func (s *TrainService) AssignCars(trainID string, carIDs []string) error {
 
 // GenerateSwitch generates a switch list for a train
 func (s *TrainService) GenerateSwitch(trainID string) ([]byte, error) {
-	// TODO: Implement switch list generation in Phase 6
-	return nil, fmt.Errorf("not yet implemented")
+	// Load train
+	train, err := db.GetTrain(trainID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load train: %v", err)
+	}
+
+	// Build a nicer plain-text switch list: header with timestamp, table of cars, footer
+	var buf bytes.Buffer
+	now := time.Now().Format("2006-01-02 15:04:05")
+	buf.WriteString(fmt.Sprintf("Switch List for Train: %s (%s)\n", train.Name, train.ID))
+	buf.WriteString(fmt.Sprintf("Generated: %s\n", now))
+	buf.WriteString("============================================================\n")
+	buf.WriteString(fmt.Sprintf("Total cars: %d\n\n", len(train.CarIDs)))
+
+	// Column header
+	buf.WriteString(fmt.Sprintf("%-4s  %-14s  %-10s  %-12s  %-20s\n", "Pos", "Number", "Type", "Owner", "Current Location"))
+	buf.WriteString("------------------------------------------------------------\n")
+
+	for i, cid := range train.CarIDs {
+		car, cerr := db.GetCar(cid)
+		if cerr != nil {
+			buf.WriteString(fmt.Sprintf("%02d   [error loading car %s: %v]\n", i+1, cid, cerr))
+			continue
+		}
+		loc := ""
+		if car.CurrentLocationID != "" {
+			if p, perr := db.GetPlace(car.CurrentLocationID); perr == nil {
+				loc = p.Name
+			} else {
+				loc = car.CurrentLocationID
+			}
+		}
+		num := car.Number
+		if num == "" {
+			num = car.ReportingMarks
+		}
+		buf.WriteString(fmt.Sprintf("%02d    %-14s  %-10s  %-12s  %-20s\n", i+1, num, car.Type, car.Owner, loc))
+	}
+
+	buf.WriteString("\n")
+	buf.WriteString("Notes: Review door/track assignments before operations.\n")
+
+	return buf.Bytes(), nil
 }
 
 // CarService handles car operations

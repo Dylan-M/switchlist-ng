@@ -1,15 +1,18 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
+	"os"
 
 	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
 const port = 7713
@@ -39,13 +42,21 @@ func main() {
 	// Initialize logger
 	logger.Info("Starting SwitchList-NG application")
 
+	// Initialize OpenTelemetry TracerProvider (defaults)
+	tp := sdktrace.NewTracerProvider()
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+	otel.SetTracerProvider(tp)
+
 	// Initialize database
 	if err := db.InitDatabase(); err != nil {
-		log.Fatalf("Failed to initialize database: %v", err)
+		logger.Error("[go-backend] Failed to initialize database: ", err)
+		os.Exit(1)
 	}
 	defer db.Close()
 
 	logger.Info("Database initialized successfully")
+
+	// go-backend is a standalone HTTP server; it listens unconditionally when started.
 
 	// Setup HTTP API routes
 	http.HandleFunc("/api/layouts", handleGetLayouts)
@@ -56,7 +67,7 @@ func main() {
 	http.HandleFunc("/api/cars/create", handleCreateCar)
 	http.HandleFunc("/api/industries", handleGetIndustries)
 	http.HandleFunc("/api/assign-cars", handleAssignCars)
-	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchList-NG)
+	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchListNG)
 	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
 	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
 	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
@@ -64,6 +75,7 @@ func main() {
 	http.HandleFunc("/api/import/layout", handleImportLayout)
 	http.HandleFunc("/api/export/stats", handleExportStats)
 	http.HandleFunc("/health", handleHealth)
+	http.HandleFunc("/readiness", handleReadiness)
 
 	// Serve frontend from ../dist directory (React build output)
 	// When embedded in production binary, this will be built in via build script
@@ -75,7 +87,8 @@ func main() {
 	logger.Info(fmt.Sprintf("Starting HTTP server on %s", addr))
 
 	if err := http.ListenAndServe(addr, nil); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Server error: %v", err)
+		logger.Error("[go-backend] Server error: ", err)
+		os.Exit(1)
 	}
 }
 
@@ -272,7 +285,7 @@ func handleAssignCars(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func handleGenerateSwitchList-NG(w http.ResponseWriter, r *http.Request) {
+func handleGenerateSwitchListNG(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -305,6 +318,18 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "healthy",
+	})
+}
+
+// Readiness handler for production readiness checks
+func handleReadiness(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"status": "ready",
 	})
 }
 

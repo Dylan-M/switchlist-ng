@@ -2,16 +2,19 @@ package db
 
 import (
 	"database/sql"
+	"embed"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
 	"github.com/Dylan-M/switchlist-ng/internal/models"
 	_ "modernc.org/sqlite"
 )
+
+//go:embed schema.sql
+var schemaFS embed.FS
 
 var DB *sql.DB
 var (
@@ -40,19 +43,12 @@ func InitDatabase() error {
 
 	DB = db
 
-	// Run schema - get path relative to this file
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		return fmt.Errorf("failed to determine current file location")
-	}
-	schemaPath := filepath.Join(filepath.Dir(filename), "schema.sql")
-
-	schema, err := os.ReadFile(schemaPath)
+	// Use embedded schema.sql so builds with -trimpath still work
+	schemaBytes, err := schemaFS.ReadFile("schema.sql")
 	if err != nil {
-		return fmt.Errorf("failed to read schema: %w", err)
+		return fmt.Errorf("failed to read embedded schema: %w", err)
 	}
-
-	if _, err := db.Exec(string(schema)); err != nil {
+	if _, err := db.Exec(string(schemaBytes)); err != nil {
 		return fmt.Errorf("failed to execute schema: %w", err)
 	}
 

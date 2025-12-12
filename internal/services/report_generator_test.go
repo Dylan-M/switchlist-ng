@@ -165,8 +165,8 @@ func TestIndustryReportTextFormat(t *testing.T) {
 	t.Logf("Industry Report (text): %d bytes", len(output))
 }
 
-// TestSwitchList-NGCSVFormat tests switch list in CSV format
-func TestSwitchList-NGCSVFormat(t *testing.T) {
+// TestSwitchListNGCSVFormat tests switch list in CSV format
+func TestSwitchListNGCSVFormat(t *testing.T) {
 	rg := NewReportGenerator()
 
 	train := &models.Train{
@@ -184,7 +184,7 @@ func TestSwitchList-NGCSVFormat(t *testing.T) {
 		},
 	}
 
-	output, err := rg.GenerateSwitchList-NGCSV(train, cars)
+	output, err := rg.GenerateSwitchListNGCSV(train, cars)
 	if err != nil {
 		t.Fatalf("GenerateSwitchList-NGCSV failed: %v", err)
 	}
@@ -257,8 +257,8 @@ func TestCarReportCSVFormat(t *testing.T) {
 	t.Logf("Car Report CSV: %d records", len(records))
 }
 
-// TestSwitchList-NGJSONFormat tests switch list in JSON format
-func TestSwitchList-NGJSONFormat(t *testing.T) {
+// TestSwitchListNGJSONFormat tests switch list in JSON format
+func TestSwitchListNGJSONFormat(t *testing.T) {
 	rg := NewReportGenerator()
 
 	train := &models.Train{
@@ -274,7 +274,7 @@ func TestSwitchList-NGJSONFormat(t *testing.T) {
 		},
 	}
 
-	output, err := rg.GenerateSwitchList-NGJSON(train, cars)
+	output, err := rg.GenerateSwitchListNGJSON(train, cars)
 	if err != nil {
 		t.Fatalf("GenerateSwitchList-NGJSON failed: %v", err)
 	}
@@ -333,8 +333,8 @@ func TestCarReportJSONFormat(t *testing.T) {
 	t.Logf("Car Report JSON: %d bytes", len(output))
 }
 
-// TestSwitchList-NGHTMLFormat tests switch list in HTML format
-func TestSwitchList-NGHTMLFormat(t *testing.T) {
+// TestSwitchListNGHTMLFormat tests switch list in HTML format
+func TestSwitchListNGHTMLFormat(t *testing.T) {
 	rg := NewReportGenerator()
 
 	train := &models.Train{
@@ -351,7 +351,7 @@ func TestSwitchList-NGHTMLFormat(t *testing.T) {
 		},
 	}
 
-	output := rg.GenerateSwitchList-NGHTML(train, cars)
+	output := rg.GenerateSwitchListNGHTML(train, cars)
 
 	outputStr := string(output)
 	if !strings.Contains(outputStr, "<!DOCTYPE html>") {
@@ -466,7 +466,7 @@ func TestPDFReportGeneration(t *testing.T) {
 	}
 
 	// Test switch list PDF
-	output, err := rg.GenerateSwitchList-NGPDF(train, cars)
+	output, err := rg.GenerateSwitchListNGPDF(train, cars)
 	if err != nil {
 		t.Fatalf("GenerateSwitchList-NGPDF failed: %v", err)
 	}
@@ -512,7 +512,7 @@ func TestReportWithNoData(t *testing.T) {
 		Name: "Empty Train",
 	}
 	cars := []*models.Car{}
-	output := rg.GenerateSwitchList-NGText(train, cars)
+	output := rg.GenerateSwitchListNGText(train, cars)
 	outputStr := string(output)
 	if !strings.Contains(strings.ToUpper(outputStr), strings.ToUpper("Empty Train")) {
 		t.Error("Report should contain train name even with no cars")
@@ -604,10 +604,10 @@ func TestMultipleReportsSequentially(t *testing.T) {
 	}
 
 	// Generate same report in different formats
-	text := rg.GenerateSwitchList-NGText(train, cars)
-	csv, _ := rg.GenerateSwitchList-NGCSV(train, cars)
-	json, _ := rg.GenerateSwitchList-NGJSON(train, cars)
-	html := rg.GenerateSwitchList-NGHTML(train, cars)
+	text := rg.GenerateSwitchListNGText(train, cars)
+	csv, _ := rg.GenerateSwitchListNGCSV(train, cars)
+	json, _ := rg.GenerateSwitchListNGJSON(train, cars)
+	html := rg.GenerateSwitchListNGHTML(train, cars)
 
 	if len(text) == 0 || len(csv) == 0 || len(json) == 0 || len(html) == 0 {
 		t.Error("One or more report formats returned empty output")
@@ -617,8 +617,8 @@ func TestMultipleReportsSequentially(t *testing.T) {
 		len(text), len(csv), len(json), len(html))
 }
 
-// TestSwitchList-NGPrintPreview tests print preview generation for switch list
-func TestSwitchList-NGPrintPreview(t *testing.T) {
+// TestSwitchListNGPrintPreview tests print preview generation for switch list
+func TestSwitchListNGPrintPreview(t *testing.T) {
 	rg := NewReportGenerator()
 
 	train := &models.Train{
@@ -642,7 +642,7 @@ func TestSwitchList-NGPrintPreview(t *testing.T) {
 	}
 
 	// Generate print preview
-	preview := rg.GenerateSwitchList-NGPrintPreview(train, cars)
+	preview := rg.GenerateSwitchListNGPrintPreview(train, cars)
 
 	if len(preview) == 0 {
 		t.Error("Print preview returned empty output")
@@ -756,7 +756,7 @@ func TestPrintPreviewFormatting(t *testing.T) {
 		},
 	}
 
-	preview := rg.GenerateSwitchList-NGPrintPreview(train, cars)
+	preview := rg.GenerateSwitchListNGPrintPreview(train, cars)
 	previewStr := string(preview)
 
 	// Verify print-friendly CSS is included

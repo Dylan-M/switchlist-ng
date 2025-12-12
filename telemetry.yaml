@@ -1,0 +1,16 @@
+# OpenTelemetry Go SDK basic no-op configuration
+# This file is a placeholder and does not enable any exporters or collectors.
+# To enable telemetry, add exporter configuration as needed.
+
+otel:
+  service:
+    name: switchlist-ng
+  trace:
+    enabled: true
+    exporter: none
+  metric:
+    enabled: true
+    exporter: none
+  log:
+    enabled: true
+    exporter: none

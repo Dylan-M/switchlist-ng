@@ -36,11 +36,11 @@ type ReportType string
 
 const (
 	// Train-specific reports
-	ReportTypeSwitchList-NG ReportType = "switchlist-ng"  // Traditional switch list
-	ReportTypeYardReport ReportType = "yard_report" // Yard/industry report
-	ReportTypeCarReport  ReportType = "car_report"  // Car manifest
-	ReportTypeCargo      ReportType = "cargo"       // Cargo assignments
-	ReportTypeIndustry   ReportType = "industry"    // Industry pickup/dropoff
+	ReportTypeSwitchListNG ReportType = "switchlist-ng" // Traditional switch list
+	ReportTypeYardReport   ReportType = "yard_report"   // Yard/industry report
+	ReportTypeCarReport    ReportType = "car_report"    // Car manifest
+	ReportTypeCargo        ReportType = "cargo"         // Cargo assignments
+	ReportTypeIndustry     ReportType = "industry"      // Industry pickup/dropoff
 
 	// Whole-layout reports
 	ReportTypeReservedCar ReportType = "reserved_car" // Reserved car report

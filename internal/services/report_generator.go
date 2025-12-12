@@ -36,7 +36,7 @@ func (rg *ReportGenerator) GenerateIndustryReportCSV(industries []*models.Indust
 	return buf.Bytes(), nil
 }
 
-func (rg *ReportGenerator) GenerateSwitchList-NGCSV(train *models.Train, cars []*models.Car) ([]byte, error) {
+func (rg *ReportGenerator) GenerateSwitchListNGCSV(train *models.Train, cars []*models.Car) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)
 	defer writer.Flush()
@@ -78,7 +78,7 @@ func (rg *ReportGenerator) GenerateIndustryReportJSON(industries []*models.Indus
 	return json.MarshalIndent(data, "", "  ")
 }
 
-func (rg *ReportGenerator) GenerateSwitchList-NGJSON(train *models.Train, cars []*models.Car) ([]byte, error) {
+func (rg *ReportGenerator) GenerateSwitchListNGJSON(train *models.Train, cars []*models.Car) ([]byte, error) {
 	data := map[string]interface{}{
 		"report_type": "switch_list",
 		"generated":   time.Now(),
@@ -110,7 +110,7 @@ type ReportGenerator struct {
 }
 
 // Stub implementations for missing report generator methods
-func (rg *ReportGenerator) GenerateSwitchList-NGText(train *models.Train, cars []*models.Car) []byte {
+func (rg *ReportGenerator) GenerateSwitchListNGText(train *models.Train, cars []*models.Car) []byte {
 	var buf bytes.Buffer
 	dateStr := time.Now().Format("2006/01/02")
 	buf.WriteString("\n")
@@ -205,7 +205,7 @@ func (rg *ReportGenerator) GenerateIndustryReportText(layout *models.Layout, ind
 	return buf.Bytes()
 }
 
-func (rg *ReportGenerator) GenerateSwitchList-NGHTML(train *models.Train, cars []*models.Car) []byte {
+func (rg *ReportGenerator) GenerateSwitchListNGHTML(train *models.Train, cars []*models.Car) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("<!DOCTYPE html>\n<html>\n<head>\n<title>Switch List</title>\n")
 	buf.WriteString(rg.htmlStyle())
@@ -597,11 +597,11 @@ func (rg *ReportGenerator) htmlStyle() string {
 // PDF Report Functions - Returns text representation for now
 // In production, use github.com/jung-kurt/gofpdf for actual PDF generation
 
-// GenerateSwitchList-NGPDF generates a switch list as PDF (returns text for now)
-func (rg *ReportGenerator) GenerateSwitchList-NGPDF(train *models.Train, cars []*models.Car) ([]byte, error) {
+// GenerateSwitchListNGPDF generates a switch list as PDF (returns text for now)
+func (rg *ReportGenerator) GenerateSwitchListNGPDF(train *models.Train, cars []*models.Car) ([]byte, error) {
 	// For now, return as text with PDF marker
 	// In production: use gofpdf library
-	text := rg.GenerateSwitchList-NGText(train, cars)
+	text := rg.GenerateSwitchListNGText(train, cars)
 	return text, nil
 }
 
@@ -623,9 +623,9 @@ func (rg *ReportGenerator) GenerateIndustryReportPDF(layout *models.Layout, indu
 
 // Print Preview Functions - Generate print-ready HTML with page formatting
 
-// GenerateSwitchList-NGPrintPreview generates a print preview for switch list
-func (rg *ReportGenerator) GenerateSwitchList-NGPrintPreview(train *models.Train, cars []*models.Car) []byte {
-	return rg.GenerateSwitchList-NGHTML(train, cars)
+// GenerateSwitchListNGPrintPreview generates a print preview for switch list
+func (rg *ReportGenerator) GenerateSwitchListNGPrintPreview(train *models.Train, cars []*models.Car) []byte {
+	return rg.GenerateSwitchListNGHTML(train, cars)
 }
 
 // GenerateCarReportPrintPreview generates a print preview for car report

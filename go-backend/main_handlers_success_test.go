@@ -52,14 +52,14 @@ func TestHandleGetIndustries_Success(t *testing.T) {
 	}
 }
 
-func TestHandleGenerateSwitchList-NG_NotImplemented(t *testing.T) {
+func TestHandleGenerateSwitchListNG_NotImplemented(t *testing.T) {
 	setupTestDBLocal(t)
 
 	// Call with any payload; GenerateSwitch is not implemented and should return 500
 	body, _ := json.Marshal(map[string]string{"train_id": "nope"})
 	req := httptest.NewRequest("POST", "/api/generate-switch-list", bytes.NewReader(body))
 	rr := httptest.NewRecorder()
-	http.HandlerFunc(handleGenerateSwitchList-NG).ServeHTTP(rr, req)
+	http.HandlerFunc(handleGenerateSwitchListNG).ServeHTTP(rr, req)
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500 Internal Server Error, got %d", rr.Code)
 	}

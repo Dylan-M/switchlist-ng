@@ -64,7 +64,7 @@ export function useIpc() {
     return await invoke("assign_cars_to_train", { train_id: trainId, car_ids: carIds });
   };
 
-  const generateSwitchList-NG = async (trainId: string): Promise<Uint8Array> => {
+  const generateSwitchListNG = async (trainId: string): Promise<Uint8Array> => {
     return await invoke("generate_switch_list", { train_id: trainId });
   };
 
@@ -81,6 +81,6 @@ export function useIpc() {
     createIndustry,
     deleteIndustry,
     assignCarsToTrain,
-    generateSwitchList-NG,
+    generateSwitchListNG,
   };
 }

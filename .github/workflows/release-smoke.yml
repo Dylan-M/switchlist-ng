@@ -1,0 +1,29 @@
+name: Release Smoke Test
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  release-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.20'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y curl
+
+      - name: Install goreleaser
+        run: |
+          curl -sL https://goreleaser.com/static/install.sh | sh
+
+      - name: Run packaging smoke tests (Makefile)
+        run: |
+          make install-deps || true
+          make package-smoke

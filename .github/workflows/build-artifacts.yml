@@ -13,6 +13,10 @@ on:
         default: 'snapshot'
 
 jobs:
+  concurrency:
+    group: build-artifacts-${{ github.ref }}
+    cancel-in-progress: false
+
   prepare-ui:
     name: Prepare UI
     runs-on: ubuntu-latest
@@ -42,6 +46,7 @@ jobs:
 
   build-linux:
     name: Build Linux artifacts
+    needs: prepare-ui
     runs-on: ubuntu-latest
     steps:
 
@@ -79,6 +84,7 @@ jobs:
 
   build-macos:
     name: Build macOS artifacts
+    needs: prepare-ui
     runs-on: macos-latest
     steps:
 
@@ -117,6 +123,7 @@ jobs:
 
   build-windows:
     name: Build Windows artifacts
+    needs: prepare-ui
     runs-on: windows-latest
     steps:
 
@@ -157,6 +164,7 @@ jobs:
 
   release_control:
     name: Release Control
+    needs: prepare-ui
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     steps:

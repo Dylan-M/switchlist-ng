@@ -68,7 +68,7 @@ jobs:
       - name: Run GoReleaser (Linux) using action
         uses: goreleaser/goreleaser-action@v1
         with:
-          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.yaml' || 'release --snapshot --clean --config .goreleaser.yaml' }}
+          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.linux.yaml' || 'release --snapshot --clean --config .goreleaser.linux.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -126,7 +126,7 @@ jobs:
       - name: Run GoReleaser (Windows) using action
         uses: goreleaser/goreleaser-action@v1
         with:
-          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.yaml' || 'release --snapshot --clean --config .goreleaser.yaml' }}
+          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.windows.yaml' || 'release --snapshot --clean --config .goreleaser.windows.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

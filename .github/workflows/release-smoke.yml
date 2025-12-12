@@ -10,10 +10,53 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Guard: ensure triggering Build Artifacts run is latest and no others in-progress
+        id: guard
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIGGER_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eux
+          SKIP=$(python3 - <<'PY'
+import os,sys,json,urllib.request
+token=os.environ['GITHUB_TOKEN']
+owner_repo=os.environ['REPO']
+owner,repo=owner_repo.split('/')
+branch=os.environ['BRANCH']
+trigger_id=int(os.environ['TRIGGER_ID'])
+url=f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/build-artifacts.yml/runs?branch={branch}&per_page=20"
+req=urllib.request.Request(url, headers={'Authorization':f'token {token}','Accept':'application/vnd.github.v3+json'})
+data=json.load(urllib.request.urlopen(req))
+runs=data.get('workflow_runs',[])
+for r in runs:
+    if r.get('status') in ('in_progress','queued'):
+        print('true')
+        sys.exit(0)
+if not runs:
+    print('true')
+    sys.exit(0)
+latest_id = runs[0].get('id')
+if latest_id != trigger_id:
+    print('true')
+    sys.exit(0)
+print('false')
+PY
+)
+          echo "skip=$SKIP" >> $GITHUB_OUTPUT
+
+      - name: Stop early if not latest Build Artifacts
+        if: ${{ steps.guard.outputs.skip == 'true' }}
+        run: |
+          echo "Triggering Build Artifacts run is not the latest or another run is in-progress; skipping smoke tests."
+          exit 0
       - name: Checkout
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/checkout@v4
 
       - name: Download frontend_dist
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/download-artifact@v4
         with:
           name: frontend_dist
@@ -21,19 +64,26 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
 
       - name: Set up Go 1.21
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/setup-go@v4
         with:
           go-version: '1.21'
 
       - name: Install Node 20
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install GoReleaser
+      - name: Install Xvfb and GoReleaser
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb
           go install github.com/goreleaser/goreleaser@latest
           echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
 
-      - name: Run package-smoke-local
-        run: make package-smoke-local
+      - name: Run package-smoke-local under Xvfb
+        if: ${{ steps.guard.outputs.skip != 'true' }}
+        run: |
+          xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' make package-smoke-local

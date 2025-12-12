@@ -1,0 +1,39 @@
+version: 2
+project_name: switchlist-ng
+
+before:
+  hooks:
+    - bash -lc 'cd ui && npm install && npm run build'
+    - bash -c 'if [ -d ui/dist ]; then mkdir -p frontend_dist && cp -r ui/dist/* frontend_dist/; fi'
+    - go mod tidy
+
+builds:
+  - id: windows-amd64
+    main: .
+    dir: .
+    binary: switchlist-ng_windows_amd64
+    goos:
+      - windows
+    goarch:
+      - amd64
+    env:
+      - CGO_ENABLED=1
+      - CC=x86_64-w64-mingw32-gcc
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+archives:
+  - name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ if eq .Arch \"amd64\" }}x86_64{{ else }}{{ .Arch }}{{ end }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - docs/**/*
+    wrap_in_directory: false
+
+release:
+  github:
+    owner: Dylan-M
+    name: switchlist

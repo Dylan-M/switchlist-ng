@@ -27,6 +27,77 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+  # Windows and macOS builds are provided in platform-specific configs
+
+# Create distributable archives (tar.gz for Unix, zip for Windows)
+archives:
+  - name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ if eq .Arch \"amd64\" }}x86_64{{ else }}{{ .Arch }}{{ end }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - docs/**/*
+    wrap_in_directory: false
+
+# Create native packages for Linux (pure Go, no runtime dependencies)
+nfpms:
+  - package_name: switchlist-ng
+    homepage: https://github.com/Dylan-M/switchlist
+    maintainer: Dylan Myers <ralgith@gmail.com>
+    description: Cross-platform model railroad switching list generator with native UI and web interface
+    license: BSD-2-Clause
+    formats:
+      - deb
+      - rpm
+      - apk
+    dependencies: []
+    bindir: /usr/bin
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/switchlist/LICENSE
+      - src: README.md
+        dst: /usr/share/doc/switchlist/README.md
+      - src: docs
+        dst: /usr/share/doc/switchlist/docs
+    deb:
+      signature:
+        key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+    rpm:
+      signature:
+        key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+
+checksum:
+  name_template: 'checksums.txt'
+  algorithm: sha256
+
+version: 2
+project_name: switchlist-ng
+
+before:
+  hooks:
+    # Build React web UI (served alongside native UI)
+    - bash -lc 'cd ui && npm install && npm run build'
+    # Create frontend_dist directory and copy React build output for HTTP server embedding
+    - bash -c 'if [ -d ui/dist ]; then mkdir -p frontend_dist && cp -r ui/dist/* frontend_dist/; fi'
+    # Tidy Go modules (Fyne native UI + HTTP server + embedded React WebUI)
+    - go mod tidy
+
+builds:
+  # Linux builds (Fyne native UI + HTTP server + embedded React WebUI)
+  - id: linux-amd64
+    main: .
+    dir: .
+    binary: switchlist-ng_linux_amd64
+    goos:
+      - linux
+    goarch:
+      - amd64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
 
   # Linux ARM64 build (Fyne native UI + HTTP server + embedded React WebUI)
   # - id: linux-arm64

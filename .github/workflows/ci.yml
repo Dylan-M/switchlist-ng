@@ -1,9 +1,10 @@
+---
 name: Build Artifacts
 
-on:
+"on":
   push:
     # Trigger on pushes to any branch except 'main' so snapshots run for feature/PR branches
-    branches-ignore: [ main ]
+    branches-ignore: [main]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -12,7 +13,7 @@ on:
         required: false
         default: 'snapshot'
   pull_request:
-    branches: [ master ]
+    branches: [master]
 concurrency:
   group: build-artifacts-${{ github.ref }}
   cancel-in-progress: false
@@ -78,11 +79,12 @@ jobs:
       - name: Run GoReleaser (Linux) using action
         uses: goreleaser/goreleaser-action@v1
         with:
-          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.linux.yaml' || 'release --snapshot --clean --config .goreleaser.linux.yaml' }}
+          args: >
+            ${{ startsWith(github.ref, 'refs/tags/v') &&
+            'release --clean --config .goreleaser.linux.yaml' ||
+            'release --snapshot --clean --config .goreleaser.linux.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-
 
   build-macos:
     name: Build macOS artifacts
@@ -146,7 +148,10 @@ jobs:
       - name: Run GoReleaser (Windows) using action
         uses: goreleaser/goreleaser-action@v1
         with:
-          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.windows.yaml' || 'release --snapshot --clean --config .goreleaser.windows.yaml' }}
+          args: >
+            ${{ startsWith(github.ref, 'refs/tags/v') &&
+            'release --clean --config .goreleaser.windows.yaml' ||
+            'release --snapshot --clean --config .goreleaser.windows.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -223,7 +228,7 @@ jobs:
               echo "Default: running snapshot"
               goreleaser release --snapshot --clean --config $$CFG
               ;;
-          esac
+            esac
 
   smoke:
     name: Smoke tests (local packaging)
@@ -276,6 +281,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+      - name: Install system GUI deps for CI smoke
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev libglvnd-dev libegl1-mesa-dev libxcb1-dev \
+            libxcb-xinerama0-dev libxcb-glx0-dev xorg-dev libgl-dev
+          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/local/lib/pkgconfig" >> $GITHUB_ENV
       - name: Set up Go
         uses: actions/setup-go@v5
         with:

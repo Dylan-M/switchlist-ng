@@ -65,21 +65,12 @@ jobs:
       - name: Tidy Go modules
         run: go mod tidy
 
-      - name: Install GoReleaser
-        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
-
-      - name: Run GoReleaser (Linux)
+      - name: Run GoReleaser (Linux) using action
+        uses: goreleaser/goreleaser-action@v1
+        with:
+          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.yaml' || 'release --snapshot --clean --config .goreleaser.yaml' }}
         env:
-          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eux
-          CFG=.goreleaser.yaml
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" =~ ^refs/tags/v ]]; then
-            goreleaser release --clean --config $$CFG
-          else
-            goreleaser release --snapshot --clean --config $$CFG
-          fi
 
   build-macos:
     name: Build macOS artifacts
@@ -103,22 +94,12 @@ jobs:
       - name: Tidy Go modules
         run: go mod tidy
 
-      - name: Install GoReleaser
-        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
-
-      - name: Run GoReleaser (macOS)
+      - name: Run GoReleaser (macOS) using action
+        uses: goreleaser/goreleaser-action@v1
+        with:
+          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.mac.yaml' || 'release --snapshot --clean --config .goreleaser.mac.yaml' }}
         env:
-          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eux
-          # On macOS we need CGO and native libs available; runner provides required toolchain
-          CFG=.goreleaser.mac.yaml
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" =~ ^refs/tags/v ]]; then
-            goreleaser release --clean --config $$CFG
-          else
-            goreleaser release --snapshot --clean --config $$CFG
-          fi
 
   build-windows:
     name: Build Windows artifacts
@@ -142,23 +123,12 @@ jobs:
       - name: Tidy Go modules
         run: go mod tidy
 
-      - name: Install GoReleaser
-        shell: bash
-        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
-
-      - name: Run GoReleaser (Windows)
-        shell: bash
+      - name: Run GoReleaser (Windows) using action
+        uses: goreleaser/goreleaser-action@v1
+        with:
+          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean --config .goreleaser.yaml' || 'release --snapshot --clean --config .goreleaser.yaml' }}
         env:
-          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eux
-          CFG=.goreleaser.yaml
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" =~ ^refs/tags/v ]]; then
-            goreleaser release --clean --config $$CFG
-          else
-            goreleaser release --snapshot --clean --config $$CFG
-          fi
 
 
   release_control:
@@ -184,7 +154,9 @@ jobs:
         run: go mod tidy
 
       - name: Install GoReleaser
-        run: curl -sL https://goreleaser.com/static/install.sh | bash -s -- -b $GITHUB_WORKSPACE/.goreleaser/bin
+        run: |
+          mkdir -p $GITHUB_WORKSPACE/.goreleaser/bin
+          GOBIN=$GITHUB_WORKSPACE/.goreleaser/bin go install github.com/goreleaser/goreleaser@latest
 
       - name: Prepare goreleaser config and run
         env:

@@ -18,6 +18,10 @@ concurrency:
   group: build-artifacts-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+
 jobs:
   prepare-ui:
     name: Prepare UI
@@ -235,6 +239,9 @@ jobs:
     needs: [build-linux]
     runs-on: ubuntu-latest
     if: ${{ needs.build-linux.result == 'success' }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -278,6 +285,9 @@ jobs:
     name: CI Smoke Test
     runs-on: ubuntu-latest
     if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

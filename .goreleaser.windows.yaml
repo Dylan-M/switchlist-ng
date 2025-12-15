@@ -37,3 +37,7 @@ release:
   github:
     owner: Dylan-M
     name: switchlist
+
+# No native Linux package output on Windows config. Keep explicit empty `nfpms`
+# so tooling and review can detect that packaging is intentionally omitted.
+nfpms: []

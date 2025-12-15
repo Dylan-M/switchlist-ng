@@ -1,19 +1,19 @@
 ---
 name: Build Artifacts
 
-"on":
-  push:
-    # Trigger on pushes to any branch except 'main' so snapshots run for feature/PR branches
-    branches-ignore: [main]
-    tags: ['v*']
+on:
+  pull_request:
+    # Run CI for pull requests targeting `master` (once per PR push)
+    branches: [master]
   workflow_dispatch:
     inputs:
       mode:
         description: 'Which release mode to run: snapshot, release-test, release, alpha, beta'
         required: false
         default: 'snapshot'
-  pull_request:
-    branches: [master]
+  push:
+    # Only trigger on tag pushes (releases)
+    tags: ['v*']
 concurrency:
   group: build-artifacts-${{ github.ref }}
   cancel-in-progress: false

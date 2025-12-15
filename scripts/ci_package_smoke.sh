@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# CI package smoke script
+# - finds produced linux artifact in dist/
+# - installs if .deb available, else extracts tarball
+# - starts binary with --api --webui, waits for /api/health and /metrics
+
+ROOT_DIR=$(pwd)
+DIST_DIR="$ROOT_DIR/dist"
+
+echo "Looking for linux artifact in $DIST_DIR"
+ARTIFACT=$(find "$DIST_DIR" -type f \( -name "*linux*" -o -name "*switchlist-ng*" \) -print -quit || true)
+
+if [ -z "$ARTIFACT" ]; then
+  echo "No linux package artifact found in $DIST_DIR" >&2
+  ls -la "$DIST_DIR" || true
+  exit 1
+fi
+
+echo "Found artifact: $ARTIFACT"
+TMPDIR=$(mktemp -d)
+echo "Using tmpdir: $TMPDIR"
+
+cleanup() {
+  if [ -n "${PID:-}" ]; then
+    echo "Stopping process $PID"
+    kill "$PID" || true
+    wait "$PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMPDIR"
+}
+trap cleanup EXIT
+
+case "$ARTIFACT" in
+  *.deb)
+    echo "Installing .deb package"
+    sudo apt-get update -y
+    sudo apt-get install -y --no-install-recommends dpkg-dev || true
+    sudo dpkg -i "$ARTIFACT" || sudo apt-get install -f -y || true
+    # try to find installed binary path
+    BIN_PATH=$(command -v switchlist-ng || true)
+    if [ -z "$BIN_PATH" ]; then
+      # fallback: extract control data to find binary
+      dpkg-deb -x "$ARTIFACT" "$TMPDIR"
+      BIN_PATH=$(find "$TMPDIR" -type f -name 'switchlist-ng*' -print -quit || true)
+    fi
+    ;;
+  *.tar.gz|*.tgz)
+    echo "Extracting tarball"
+    tar -xzf "$ARTIFACT" -C "$TMPDIR"
+    BIN_PATH=$(find "$TMPDIR" -type f -name 'switchlist-ng*' -print -quit || true)
+    ;;
+  *.zip)
+    echo "Extracting zip"
+    unzip -q "$ARTIFACT" -d "$TMPDIR"
+    BIN_PATH=$(find "$TMPDIR" -type f -name 'switchlist-ng*' -print -quit || true)
+    ;;
+  *.rpm)
+    echo "RPM artifact found; extracting binary via rpm2cpio"
+    if ! command -v rpm2cpio >/dev/null 2>&1; then
+      sudo apt-get update -y
+      sudo apt-get install -y rpm2cpio cpio || true
+    fi
+    rpm2cpio "$ARTIFACT" | (cd "$TMPDIR" && cpio -idmv)
+    BIN_PATH=$(find "$TMPDIR" -type f -name 'switchlist-ng*' -print -quit || true)
+    ;;
+  *)
+    echo "Unknown artifact type; attempting to treat as binary"
+    if [ -x "$ARTIFACT" ]; then
+      BIN_PATH="$ARTIFACT"
+    else
+      echo "Cannot handle artifact: $ARTIFACT" >&2
+      exit 2
+    fi
+    ;;
+esac
+
+if [ -z "${BIN_PATH:-}" ]; then
+  echo "No binary named 'switchlist-ng' found after extraction" >&2
+  ls -la "$TMPDIR" || true
+  exit 3
+fi
+
+echo "Located binary: $BIN_PATH"
+chmod +x "$BIN_PATH" || true
+
+LOGFILE=$(mktemp /tmp/switchlist-smoke.XXXXXX)
+echo "Starting binary (logging to $LOGFILE)"
+"$BIN_PATH" --api --webui &> "$LOGFILE" &
+PID=$!
+echo "Started pid $PID"
+
+echo "Waiting for server to start (http://localhost:7713/api/health)..."
+for i in $(seq 1 30); do
+  if curl -fsS --max-time 2 http://localhost:7713/api/health >/dev/null 2>&1; then
+    echo "Health endpoint OK"
+    break
+  fi
+  sleep 1
+done
+
+if ! curl -fsS --max-time 2 http://localhost:7713/api/health >/dev/null 2>&1; then
+  echo "Health endpoint failed; last logs:" >&2
+  tail -n 200 "$LOGFILE" >&2 || true
+  exit 4
+fi
+
+if ! curl -fsS --max-time 2 http://localhost:7713/metrics >/dev/null 2>&1; then
+  echo "Metrics endpoint missing or failed; last logs:" >&2
+  tail -n 200 "$LOGFILE" >&2 || true
+  exit 5
+fi
+
+echo "Smoke test passed"
+echo "Stopping binary"
+kill "$PID" || true
+wait "$PID" 2>/dev/null || true
+rm -f "$LOGFILE"
+
+exit 0

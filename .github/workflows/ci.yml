@@ -90,6 +90,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+
   build-macos:
     name: Build macOS artifacts
     needs: prepare-ui
@@ -252,6 +258,12 @@ jobs:
           name: frontend_dist
           path: frontend_dist
 
+      - name: Download dist artifacts from build
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+
       - name: Set up Go 1.21
         uses: actions/setup-go@v4
         with:
@@ -277,9 +289,9 @@ jobs:
           GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
           echo "$GOBIN" >> $GITHUB_PATH
 
-      - name: Run package-smoke-local under Xvfb
+      - name: Run package smoke against produced artifacts under Xvfb
         run: |
-          xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' make package-smoke-local
+          xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' bash scripts/ci_package_smoke.sh
 
   ci-smoke:
     name: CI Smoke Test

@@ -70,8 +70,29 @@ case "$ARTIFACT" in
     if [ -x "$ARTIFACT" ]; then
       BIN_PATH="$ARTIFACT"
     else
-      echo "Cannot handle artifact: $ARTIFACT" >&2
-      exit 2
+      # Try to detect ELF/mach-o executables even when the exec bit isn't set
+      if command -v file >/dev/null 2>&1; then
+        FILE_TYPE=$(file -b "$ARTIFACT" || true)
+        case "$FILE_TYPE" in
+          *ELF*|*executable*|*Mach-O*)
+            echo "Detected executable filetype: $FILE_TYPE"
+            BIN_PATH="$ARTIFACT"
+            ;;
+          *)
+            echo "Cannot handle artifact (unknown file type): $ARTIFACT ($FILE_TYPE)" >&2
+            exit 2
+            ;;
+        esac
+      else
+        # Fallback: check ELF magic bytes
+        if head -c4 "$ARTIFACT" | grep -q $'\x7fELF'; then
+          echo "Detected ELF binary via magic bytes"
+          BIN_PATH="$ARTIFACT"
+        else
+          echo "Cannot handle artifact: $ARTIFACT" >&2
+          exit 2
+        fi
+      fi
     fi
     ;;
 esac

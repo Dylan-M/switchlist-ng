@@ -70,7 +70,9 @@ case "$ARTIFACT" in
       sudo apt-get update -y
       sudo apt-get install -y rpm2cpio cpio || true
     fi
-    rpm2cpio "$ARTIFACT" | (cd "$TMPDIR" && cpio -idmv)
+    # Extract inside the tempdir and forbid absolute paths so files
+    # aren't written to /usr on the runner.
+    rpm2cpio "$ARTIFACT" | (cd "$TMPDIR" && cpio --no-absolute-filenames -idmv)
     BIN_PATH=$(find "$TMPDIR" -type f -name 'switchlist-ng*' -print -quit || true)
     ;;
   *)

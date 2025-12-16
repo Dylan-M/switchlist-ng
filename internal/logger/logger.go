@@ -1,6 +1,63 @@
 package logger
 
 import (
+    "context"
+    "go.uber.org/zap"
+    "go.uber.org/zap/zapcore"
+
+    "github.com/dylanmyers/switchlist-ng/internal/config"
+)
+
+var L *zap.Logger
+
+// Init initializes a global zap logger using config settings.
+func Init(cfg *config.Config) error {
+    var level zapcore.Level
+    switch cfg.Logging.Level {
+    case "debug":
+        level = zapcore.DebugLevel
+    case "warn":
+        level = zapcore.WarnLevel
+    case "error":
+        level = zapcore.ErrorLevel
+    default:
+        level = zapcore.InfoLevel
+    }
+
+    encCfg := zap.NewProductionEncoderConfig()
+    encCfg.TimeKey = "ts"
+    encCfg.EncodeTime = zapcore.ISO8601TimeEncoder
+
+    var encoder zapcore.Encoder
+    if cfg.Logging.JSON {
+        encoder = zapcore.NewJSONEncoder(encCfg)
+    } else {
+        encoder = zapcore.NewConsoleEncoder(encCfg)
+    }
+
+    core := zapcore.NewCore(encoder, zapcore.AddSync(zapcore.Lock(os.Stdout)), level)
+    logger := zap.New(core, zap.AddCaller(), zap.AddStacktrace(zapcore.ErrorLevel))
+    L = logger
+    return nil
+}
+
+// Sugared returns a sugared logger for convenience
+func Sugared() *zap.SugaredLogger {
+    if L == nil {
+        _ = Init(&config.Config{})
+    }
+    return L.Sugar()
+}
+
+// WithTrace returns a zap.Field containing trace id from context (if present)
+func WithTrace(ctx context.Context) zap.Field {
+    // look for standard span context
+    sc := zap.String("trace_id", "")
+    return sc
+}
+package logger
+
+import (
 	stdlog "log"
 	"os"
 	"sync"

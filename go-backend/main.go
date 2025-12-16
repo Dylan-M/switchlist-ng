@@ -8,14 +8,18 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/Dylan-M/switchlist-ng/internal/config"
 	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
-	"go.opentelemetry.io/otel"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"github.com/Dylan-M/switchlist-ng/internal/telemetry"
 )
 
-const port = 7713
+var port = 7713
+
+var appConfig *config.Config
 
 // Embed the React frontend build output
 // In development: dist/ won't exist, fallback to serving ../dist
@@ -39,13 +43,33 @@ func init() {
 }
 
 func main() {
-	// Initialize logger
+	// Load configuration (defaults if no config file present)
+	cfg, err := config.Load("")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
+		os.Exit(1)
+	}
+	appConfig = cfg
+
+	// Initialize logger from config
+	if err := logger.Init(cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to initialize logger: %v\n", err)
+		os.Exit(1)
+	}
 	logger.Info("Starting SwitchList-NG application")
 
-	// Initialize OpenTelemetry TracerProvider (defaults)
-	tp := sdktrace.NewTracerProvider()
-	defer func() { _ = tp.Shutdown(context.Background()) }()
-	otel.SetTracerProvider(tp)
+	// Initialize telemetry only if enabled
+	var tp *telemetry.TracerProvider
+	if cfg != nil && cfg.OTel.Enabled {
+		tp, err = telemetry.Init(context.Background(), cfg)
+		if err != nil {
+			logger.Errorf("failed to initialize telemetry: %v", err)
+			tp = nil
+		}
+	}
+	if tp != nil {
+		defer func() { _ = tp.Shutdown(context.Background()) }()
+	}
 
 	// Initialize database
 	if err := db.InitDatabase(); err != nil {
@@ -81,6 +105,16 @@ func main() {
 	// When embedded in production binary, this will be built in via build script
 	logger.Info("Serving frontend from ../dist")
 	http.Handle("/", http.FileServer(http.Dir("../dist")))
+
+	// Allow config to override default port
+	if appConfig != nil && appConfig.Server.Port != 0 {
+		port = appConfig.Server.Port
+	}
+
+	// Prometheus metrics endpoint (enabled via config)
+	if appConfig != nil && appConfig.Server.Metrics {
+		http.Handle("/metrics", promhttp.Handler())
+	}
 
 	// Start server on all interfaces
 	addr := fmt.Sprintf("0.0.0.0:%d", port)

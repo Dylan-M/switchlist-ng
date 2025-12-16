@@ -12,15 +12,18 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/Dylan-M/switchlist-ng/internal/config"
 	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
-	"go.opentelemetry.io/otel"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"github.com/Dylan-M/switchlist-ng/internal/telemetry"
 	"gopkg.in/yaml.v3"
 )
 
-const port = 7713
+var port = 7713
+
+// appConfig holds the loaded runtime configuration for handlers and server behavior
+var appConfig *config.Config
 
 var (
 	// Build metadata - set at build time with -ldflags
@@ -66,13 +69,34 @@ func main() {
 		enableAPI = true
 	}
 
-	// Initialize logger
+	// Load configuration (defaults if no config file present)
+	cfg, err := config.Load("")
+	if err != nil {
+		log.Fatalf("failed to load config: %v", err)
+	}
+	appConfig = cfg
+
+	// Initialize logger from config
+	if err := logger.Init(cfg); err != nil {
+		log.Fatalf("failed to initialize logger: %v", err)
+	}
 	logger.Info("Starting SwitchList-NG application")
 
-	// Initialize OpenTelemetry TracerProvider (defaults)
-	tp := sdktrace.NewTracerProvider()
-	defer func() { _ = tp.Shutdown(context.Background()) }()
-	otel.SetTracerProvider(tp)
+	// Initialize telemetry only if enabled in config. Keep provider for shutdown.
+	var tp *telemetry.TracerProvider
+	if cfg != nil && cfg.OTel.Enabled {
+		tp, err = telemetry.Init(context.Background(), cfg)
+		if err != nil {
+			logger.Errorf("failed to initialize telemetry: %v", err)
+			// continue without telemetry
+			tp = nil
+		}
+	}
+	if tp != nil {
+		defer func() {
+			_ = tp.Shutdown(context.Background())
+		}()
+	}
 
 	// Test mode shortcut: when running tests we may not want to start servers.
 	// Setting SWITCHLIST_TEST_MODE=true will initialize DB and exit quickly
@@ -95,6 +119,11 @@ func main() {
 	defer db.Close()
 
 	logger.Info("Database initialized successfully")
+
+	// Allow config to override default port
+	if appConfig != nil && appConfig.Server.Port != 0 {
+		port = appConfig.Server.Port
+	}
 
 	// Start HTTP API server if explicitly enabled via CLI flag (or implied by --webui)
 	if enableAPI {
@@ -167,8 +196,10 @@ func startAPIServer() {
 	http.HandleFunc("/api/export/stats", handleExportStats)
 	http.HandleFunc("/health", handleHealth)
 	http.HandleFunc("/readiness", handleReadiness)
-	// Prometheus metrics endpoint
-	http.Handle("/metrics", promhttp.Handler())
+	// Prometheus metrics endpoint (enabled via config)
+	if appConfig != nil && appConfig.Server.Metrics {
+		http.Handle("/metrics", promhttp.Handler())
+	}
 
 	// Serve React frontend from ./frontend_dist (preferred) or ./dist fallback, unless disabled
 	if !enableWebUI {

@@ -320,7 +320,7 @@ jobs:
       - name: Build
         run: go build ./...
       - name: Run tests
-        run: go test ./... -v
+        run: LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 go test ./... -v
       - name: Check code formatting
         run: go fmt ./...
       - name: Lint

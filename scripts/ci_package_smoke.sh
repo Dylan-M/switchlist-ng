@@ -108,7 +108,7 @@ chmod +x "$BIN_PATH" || true
 
 LOGFILE=$(mktemp /tmp/switchlist-smoke.XXXXXX)
 echo "Starting binary (logging to $LOGFILE)"
-"$BIN_PATH" --api --webui &> "$LOGFILE" &
+env LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 "$BIN_PATH" --api --webui &> "$LOGFILE" &
 PID=$!
 echo "Started pid $PID"
 

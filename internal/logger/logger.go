@@ -10,11 +10,12 @@ import (
 )
 
 var (
-	infoLogger  *log.Logger
-	errorLogger *log.Logger
-	debugLogger *log.Logger
-	fileHandle  *os.File
-	mu          sync.Mutex
+	// exported logger variables used by tests and other packages
+	InfoLog    *log.Logger
+	ErrorLog   *log.Logger
+	DebugLog   *log.Logger
+	fileHandle *os.File
+	mu         sync.Mutex
 )
 
 // Init initializes simple stdlib loggers according to the provided config.
@@ -24,9 +25,9 @@ func Init(cfg *cfgpkg.Config) error {
 	if cfg == nil {
 		cfg = &cfgpkg.Config{}
 	}
-	infoLogger = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
-	errorLogger = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
-	debugLogger = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
+	InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
+	ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
+	DebugLog = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
 	if cfg.Logging.File != "" {
 		f, err := os.OpenFile(cfg.Logging.File, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err != nil {
@@ -41,10 +42,10 @@ func Init(cfg *cfgpkg.Config) error {
 func Info(v ...interface{}) {
 	mu.Lock()
 	defer mu.Unlock()
-	if infoLogger == nil {
-		infoLogger = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
+	if InfoLog == nil {
+		InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
 	}
-	infoLogger.Println(v...)
+	InfoLog.Println(v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[INFO] ", log.LstdFlags).Println(v...)
 	}
@@ -54,10 +55,10 @@ func Info(v ...interface{}) {
 func Infof(format string, v ...interface{}) {
 	mu.Lock()
 	defer mu.Unlock()
-	if infoLogger == nil {
-		infoLogger = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
+	if InfoLog == nil {
+		InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
 	}
-	infoLogger.Printf(format+"\n", v...)
+	InfoLog.Printf(format+"\n", v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[INFO] ", log.LstdFlags).Printf(format+"\n", v...)
 	}
@@ -67,10 +68,10 @@ func Infof(format string, v ...interface{}) {
 func Error(v ...interface{}) {
 	mu.Lock()
 	defer mu.Unlock()
-	if errorLogger == nil {
-		errorLogger = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
+	if ErrorLog == nil {
+		ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
 	}
-	errorLogger.Println(v...)
+	ErrorLog.Println(v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[ERROR] ", log.LstdFlags).Println(v...)
 	}
@@ -80,10 +81,10 @@ func Error(v ...interface{}) {
 func Errorf(format string, v ...interface{}) {
 	mu.Lock()
 	defer mu.Unlock()
-	if errorLogger == nil {
-		errorLogger = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
+	if ErrorLog == nil {
+		ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
 	}
-	errorLogger.Printf(format+"\n", v...)
+	ErrorLog.Printf(format+"\n", v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[ERROR] ", log.LstdFlags).Printf(format+"\n", v...)
 	}
@@ -93,10 +94,10 @@ func Errorf(format string, v ...interface{}) {
 func Debug(v ...interface{}) {
 	mu.Lock()
 	defer mu.Unlock()
-	if debugLogger == nil {
-		debugLogger = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
+	if DebugLog == nil {
+		DebugLog = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
 	}
-	debugLogger.Println(v...)
+	DebugLog.Println(v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[DEBUG] ", log.LstdFlags).Println(v...)
 	}
@@ -106,10 +107,10 @@ func Debug(v ...interface{}) {
 func Debugf(format string, v ...interface{}) {
 	mu.Lock()
 	defer mu.Unlock()
-	if debugLogger == nil {
-		debugLogger = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
+	if DebugLog == nil {
+		DebugLog = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
 	}
-	debugLogger.Printf(format+"\n", v...)
+	DebugLog.Printf(format+"\n", v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[DEBUG] ", log.LstdFlags).Printf(format+"\n", v...)
 	}

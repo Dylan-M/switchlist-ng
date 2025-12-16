@@ -28,6 +28,14 @@ cleanup() {
     kill "$PID" || true
     wait "$PID" 2>/dev/null || true
   fi
+  # restore any backed-up config.yml
+  if [ -f "$TMPDIR/config.yml.bak" ]; then
+    echo "Restoring original config.yml"
+    mv "$TMPDIR/config.yml.bak" "$ROOT_DIR/config.yml" || true
+  elif [ -f "$TMPDIR/created_config" ]; then
+    echo "Removing temporary config.yml"
+    rm -f "$ROOT_DIR/config.yml" || true
+  fi
   rm -rf "$TMPDIR"
 }
 trap cleanup EXIT
@@ -105,6 +113,21 @@ fi
 
 echo "Located binary: $BIN_PATH"
 chmod +x "$BIN_PATH" || true
+
+# Ensure metrics are enabled for the smoke run by creating a temporary config.yml
+# Backup any existing config.yml in the repo root and restore it on exit.
+if [ -f "$ROOT_DIR/config.yml" ]; then
+  echo "Backing up existing config.yml"
+  mv "$ROOT_DIR/config.yml" "$TMPDIR/config.yml.bak"
+else
+  # mark that we created the config so cleanup will remove it
+  touch "$TMPDIR/created_config"
+fi
+
+cat > "$ROOT_DIR/config.yml" <<'YAML'
+server:
+  metrics: true
+YAML
 
 LOGFILE=$(mktemp /tmp/switchlist-smoke.XXXXXX)
 echo "Starting binary (logging to $LOGFILE)"

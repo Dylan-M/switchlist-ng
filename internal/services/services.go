@@ -31,12 +31,16 @@ package services
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/Dylan-M/switchlist-ng/internal/algorithms"
 	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/metrics"
 	"github.com/Dylan-M/switchlist-ng/internal/models"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // LayoutService handles layout operations
@@ -234,29 +238,50 @@ func NewAssignmentService() *AssignmentService {
 
 // AssignCarsToTrains runs the core assignment algorithm
 func (s *AssignmentService) AssignCarsToTrains(layoutID string, respectSidingLengths, assignDoors bool) (map[string]interface{}, error) {
+	return s.AssignCarsToTrainsWithCtx(context.Background(), layoutID, respectSidingLengths, assignDoors)
+}
+
+// AssignCarsToTrainsWithCtx runs the core assignment algorithm with a context for tracing.
+func (s *AssignmentService) AssignCarsToTrainsWithCtx(ctx context.Context, layoutID string, respectSidingLengths, assignDoors bool) (map[string]interface{}, error) {
+	tracer := otel.Tracer("services")
+	ctx, span := tracer.Start(ctx, "AssignCarsToTrains")
+	defer span.End()
+	span.SetAttributes(attribute.String("layout_id", layoutID), attribute.Bool("assign_doors", assignDoors), attribute.Bool("respect_siding_lengths", respectSidingLengths))
+
+	// Domain metrics
+	if metrics.AssignmentAttempts != nil {
+		metrics.AssignmentAttempts.Inc()
+	}
+	start := time.Now()
+
 	// Load all required data from database
 	layout, err := db.GetLayout(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load layout: %v", err)
 	}
 
 	trains, err := db.GetTrains(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load trains: %v", err)
 	}
 
 	places, err := db.GetPlaces(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load places: %v", err)
 	}
 
 	cars, err := db.GetCars(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load cars: %v", err)
 	}
 
 	cargos, err := db.GetCargos(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load cargos: %v", err)
 	}
 
@@ -291,6 +316,15 @@ func (s *AssignmentService) AssignCarsToTrains(layoutID string, respectSidingLen
 		}
 	}
 
+	// Record results as span attributes and metrics
+	span.SetAttributes(attribute.Int("total_cars", len(cars)), attribute.Int("assigned_cars", assignedCount), attribute.Int("error_count", len(errors)))
+	if metrics.AssignmentDuration != nil {
+		metrics.AssignmentDuration.Observe(time.Since(start).Seconds())
+	}
+	if len(errors) > 0 && metrics.AssignmentErrors != nil {
+		metrics.AssignmentErrors.Add(float64(len(errors)))
+	}
+
 	return map[string]interface{}{
 		"total_cars":      len(cars),
 		"assigned_cars":   assignedCount,
@@ -302,24 +336,43 @@ func (s *AssignmentService) AssignCarsToTrains(layoutID string, respectSidingLen
 
 // GenerateCargos creates and assigns new cargos for a session
 func (s *AssignmentService) GenerateCargos(layoutID string, loadsToAdd int) (map[string]interface{}, error) {
+	return s.GenerateCargosWithCtx(context.Background(), layoutID, loadsToAdd)
+}
+
+// GenerateCargosWithCtx creates and assigns new cargos for a session with tracing context.
+func (s *AssignmentService) GenerateCargosWithCtx(ctx context.Context, layoutID string, loadsToAdd int) (map[string]interface{}, error) {
+	tracer := otel.Tracer("services")
+	ctx, span := tracer.Start(ctx, "GenerateCargos")
+	defer span.End()
+	span.SetAttributes(attribute.String("layout_id", layoutID), attribute.Int("loads_to_add", loadsToAdd))
+
+	if metrics.AssignmentAttempts != nil {
+		metrics.AssignmentAttempts.Inc()
+	}
+	start := time.Now()
+
 	// Load layout and cars
 	layout, err := db.GetLayout(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load layout: %v", err)
 	}
 
 	places, err := db.GetPlaces(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load places: %v", err)
 	}
 
 	cars, err := db.GetCars(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load cars: %v", err)
 	}
 
 	cargos, err := db.GetCargos(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load cargos: %v", err)
 	}
 
@@ -353,6 +406,11 @@ func (s *AssignmentService) GenerateCargos(layoutID string, loadsToAdd int) (map
 	_ = layout
 	_ = places
 
+	span.SetAttributes(attribute.Int("total_cars", len(cars)), attribute.Int("loaded_cars", loadedCount))
+	if metrics.AssignmentDuration != nil {
+		metrics.AssignmentDuration.Observe(time.Since(start).Seconds())
+	}
+
 	return map[string]interface{}{
 		"total_cars":           len(cars),
 		"loaded_cars":          loadedCount,
@@ -363,28 +421,42 @@ func (s *AssignmentService) GenerateCargos(layoutID string, loadsToAdd int) (map
 
 // ValidateLayout checks a layout for potential issues
 func (s *AssignmentService) ValidateLayout(layoutID string) (map[string]interface{}, error) {
+	return s.ValidateLayoutWithCtx(context.Background(), layoutID)
+}
+
+// ValidateLayoutWithCtx checks a layout for potential issues with tracing.
+func (s *AssignmentService) ValidateLayoutWithCtx(ctx context.Context, layoutID string) (map[string]interface{}, error) {
+	tracer := otel.Tracer("services")
+	ctx, span := tracer.Start(ctx, "ValidateLayout")
+	defer span.End()
+
 	layout, err := db.GetLayout(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load layout: %v", err)
 	}
 
 	trains, err := db.GetTrains(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load trains: %v", err)
 	}
 
 	cars, err := db.GetCars(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load cars: %v", err)
 	}
 
 	cargos, err := db.GetCargos(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load cargos: %v", err)
 	}
 
 	places, err := db.GetPlaces(layoutID)
 	if err != nil {
+		span.RecordError(err)
 		return nil, fmt.Errorf("failed to load places: %v", err)
 	}
 
@@ -438,10 +510,11 @@ func (s *AssignmentService) ValidateLayout(layoutID string) (map[string]interfac
 		}
 	}
 
+	span.SetAttributes(attribute.Int("issue_count", len(issues)))
+
 	return map[string]interface{}{
 		"is_valid":      len(issues) == 0,
 		"issue_count":   len(issues),
-		"issues":        issues,
 		"layout_name":   layout.Name,
 		"train_count":   len(trains),
 		"car_count":     len(cars),

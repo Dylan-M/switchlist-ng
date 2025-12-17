@@ -326,6 +326,42 @@ jobs:
       - name: Lint
         run: go vet ./...
 
+  tracing-smoke:
+    name: Tracing Smoke
+    runs-on: ubuntu-latest
+    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install Go modules
+        run: go mod download
+
+      - name: Make smoke script executable
+        run: chmod +x ci/tracing-smoke.sh
+
+      - name: Download dist artifacts from build
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Run tracing smoke test
+        run: ./ci/tracing-smoke.sh
+
   release:
     name: Create Release
     runs-on: ubuntu-latest

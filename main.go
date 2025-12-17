@@ -10,11 +10,16 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/Dylan-M/switchlist-ng/internal/config"
 	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
+	"github.com/Dylan-M/switchlist-ng/internal/metrics"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
 	"github.com/Dylan-M/switchlist-ng/internal/telemetry"
 	"gopkg.in/yaml.v3"
@@ -179,27 +184,137 @@ func startAPIServer() {
   "/api/cars/create":{"post":{"summary":"Create car","responses":{"201":{"description":"Created"}}}}
 }}`))
 	})
-	http.HandleFunc("/api/layouts", handleGetLayouts)
-	http.HandleFunc("/api/layouts/create", handleCreateLayout)
-	http.HandleFunc("/api/trains", handleGetTrains)
-	http.HandleFunc("/api/trains/create", handleCreateTrain)
-	http.HandleFunc("/api/cars", handleGetCars)
-	http.HandleFunc("/api/cars/create", handleCreateCar)
-	http.HandleFunc("/api/industries", handleGetIndustries)
-	http.HandleFunc("/api/assign-cars", handleAssignCars)
-	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchListNG)
-	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
-	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
-	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
-	http.HandleFunc("/api/export/layout", handleExportLayout)
-	http.HandleFunc("/api/import/layout", handleImportLayout)
-	http.HandleFunc("/api/export/stats", handleExportStats)
-	http.HandleFunc("/health", handleHealth)
-	http.HandleFunc("/readiness", handleReadiness)
-	// Prometheus metrics endpoint (enabled via config)
+
+	// Instrumented handlers (wrap with otelhttp to emit spans and propagate context)
+
+	var httpRequests *prometheus.CounterVec
+	var httpRequestDuration *prometheus.HistogramVec
+
 	if appConfig != nil && appConfig.Server.Metrics {
-		http.Handle("/metrics", promhttp.Handler())
+		httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "http_requests_total",
+			Help: "Total number of HTTP requests",
+		}, []string{"code", "method", "path"})
+
+		httpRequestDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "http_request_duration_seconds",
+			Help:    "HTTP request durations in seconds",
+			Buckets: prometheus.DefBuckets,
+		}, []string{"method", "path"})
+
+		prometheus.MustRegister(httpRequests, httpRequestDuration)
+
+		// Register domain metrics
+		metrics.Register()
+
+		// Expose Prometheus metrics; keep otelhttp wrapper for tracing
+		http.Handle("/metrics", otelhttp.NewHandler(promhttp.Handler(), "Metrics"))
 	}
+
+	// Helper to create a handler wrapped with otel and (optionally) Prometheus
+	var handler http.Handler
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetLayouts), "GetLayouts")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/layouts", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateLayout), "CreateLayout")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/layouts/create", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetTrains), "GetTrains")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/trains", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateTrain), "CreateTrain")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/trains/create", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetCars), "GetCars")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/cars", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateCar), "CreateCar")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/cars/create", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetIndustries), "GetIndustries")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/industries", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleAssignCars), "AssignCars")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/assign-cars", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGenerateSwitchListNG), "GenerateSwitchList")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/generate-switch-list", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleAssignToTrains), "AssignToTrains")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/assignment/assign-to-trains", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGenerateCargos), "GenerateCargos")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/assignment/generate-cargos", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleValidateLayout), "ValidateLayout")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/assignment/validate-layout", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleExportLayout), "ExportLayout")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/export/layout", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleImportLayout), "ImportLayout")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/import/layout", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleExportStats), "ExportStats")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/api/export/stats", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleHealth), "Health")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/health", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleReadiness), "Readiness")
+	if appConfig != nil && appConfig.Server.Metrics {
+		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
+	}
+	http.Handle("/readiness", handler)
 
 	// Serve React frontend from ./frontend_dist (preferred) or ./dist fallback, unless disabled
 	if !enableWebUI {
@@ -595,8 +710,9 @@ func handleAssignToTrains(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := assignmentService.AssignCarsToTrains(req.LayoutID, req.RespectSidingLengths, req.AssignDoors)
+	result, err := assignmentService.AssignCarsToTrainsWithCtx(r.Context(), req.LayoutID, req.RespectSidingLengths, req.AssignDoors)
 	if err != nil {
+		logger.Errorf("%s Error assigning cars: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error assigning cars: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -621,8 +737,9 @@ func handleGenerateCargos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := assignmentService.GenerateCargos(req.LayoutID, req.LoadsToAdd)
+	result, err := assignmentService.GenerateCargosWithCtx(r.Context(), req.LayoutID, req.LoadsToAdd)
 	if err != nil {
+		logger.Errorf("%s Error generating cargos: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error generating cargos: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -655,7 +772,7 @@ func handleValidateLayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := assignmentService.ValidateLayout(layoutID)
+	result, err := assignmentService.ValidateLayoutWithCtx(r.Context(), layoutID)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Error validating layout: %v", err), http.StatusInternalServerError)
 		return
@@ -730,8 +847,9 @@ func handleExportLayout(w http.ResponseWriter, r *http.Request) {
 		Notes:             req.Notes,
 	}
 
-	data, err := exporter.ExportLayout(opts)
+	data, err := exporter.ExportLayoutWithCtx(r.Context(), opts)
 	if err != nil {
+		logger.Errorf("%s Error exporting layout: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error exporting layout: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -775,8 +893,9 @@ func handleImportLayout(w http.ResponseWriter, r *http.Request) {
 	importer := services.NewImporter()
 
 	// Parse export data
-	export, err := importer.ParseExportData(req.Data)
+	export, err := importer.ParseExportDataWithCtx(r.Context(), req.Data)
 	if err != nil {
+		logger.Errorf("%s Error parsing export data: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error parsing export data: %v", err), http.StatusBadRequest)
 		return
 	}
@@ -807,7 +926,10 @@ func handleImportLayout(w http.ResponseWriter, r *http.Request) {
 		ValidateIntegrity:  req.ValidateIntegrity,
 	}
 
-	result := importer.ImportLayout(export, opts)
+	result := importer.ImportLayoutWithCtx(r.Context(), export, opts)
+	if !result.Success {
+		logger.Infof("%s Import completed with failures: %v", logger.WithTrace(r.Context()), result)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	if result.Success {
@@ -855,8 +977,9 @@ func handleExportStats(w http.ResponseWriter, r *http.Request) {
 		Compress:          req.Compress,
 	}
 
-	stats, err := exporter.GetExportStatistics(opts)
+	stats, err := exporter.GetExportStatisticsWithCtx(r.Context(), opts)
 	if err != nil {
+		logger.Errorf("%s Error getting export statistics: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error getting export statistics: %v", err), http.StatusInternalServerError)
 		return
 	}

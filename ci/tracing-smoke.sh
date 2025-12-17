@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Simple CI smoke test for end-to-end tracing
+# - starts the backend (via BACKEND_CMD or default `go run ./main.go`)
+# - waits for /api/health on localhost:7713
+# - sends a request with a generated W3C `traceparent` header
+# - checks the backend log for the trace id
+
+LOG=ci/backend.log
+: "${BACKEND_CMD:=}">
+
+# Default BACKEND_CMD: prefer a built artifact under ./dist when available
+# Detect OS and find an executable named like 'switchlist' in dist that matches
+# the runner OS. Fall back to `go run ./main.go` if none found.
+if [ -z "${BACKEND_CMD}" ]; then
+  case "$(uname -s)" in
+    Linux) os_keyword=linux ;;
+    Darwin) os_keyword=mac || os_keyword=darwin ;;
+    MINGW*|MSYS*|CYGWIN*|Windows) os_keyword=windows ;;
+    *) os_keyword=linux ;;
+  esac
+
+  BIN=$(find dist -type f -perm /111 -iname "*switchlist*" 2>/dev/null | grep -i "$os_keyword" | head -n1 || true)
+  if [ -n "$BIN" ]; then
+    BACKEND_CMD="$BIN"
+  else
+    BACKEND_CMD="go run ./main.go"
+  fi
+fi
+
+rm -f "$LOG"
+mkdir -p ci
+
+echo "Starting backend with: $BACKEND_CMD"
+bash -c "$BACKEND_CMD" >"$LOG" 2>&1 &
+PID=$!
+trap 'kill "$PID" >/dev/null 2>&1 || true' EXIT
+
+echo "Waiting for server to become ready..."
+for i in $(seq 1 30); do
+  if curl -sSf http://localhost:7713/api/health >/dev/null 2>&1; then
+    echo "Server ready"
+    break
+  fi
+  if [ "$i" -eq 30 ]; then
+    echo "Server did not become ready in time; printing logs:" >&2
+    tail -n 200 "$LOG" >&2 || true
+    exit 2
+  fi
+  sleep 1
+done
+
+# Generate trace id (16 bytes hex) and span id (8 bytes hex)
+TRACE_ID=$(python3 - <<'PY'
+import secrets
+print(secrets.token_hex(16))
+PY
+)
+SPAN_ID=$(python3 - <<'PY'
+import secrets
+print(secrets.token_hex(8))
+PY
+)
+TRACEP="00-${TRACE_ID}-${SPAN_ID}-01"
+
+echo "Sending request with traceparent: $TRACEP"
+curl -s -H "traceparent: $TRACEP" http://localhost:7713/api/health >/dev/null || true
+
+sleep 1
+echo "Checking backend logs for trace id: $TRACE_ID"
+if grep -q "$TRACE_ID" "$LOG"; then
+  echo "Trace id found in backend logs"
+  exit 0
+else
+  echo "Trace id NOT found in backend logs" >&2
+  echo "--- backend log (tail) ---" >&2
+  tail -n 200 "$LOG" >&2 || true
+  exit 3
+fi

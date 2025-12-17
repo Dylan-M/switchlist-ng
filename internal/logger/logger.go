@@ -2,11 +2,13 @@ package logger
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"sync"
 
 	cfgpkg "github.com/Dylan-M/switchlist-ng/internal/config"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -16,6 +18,8 @@ var (
 	DebugLog   *log.Logger
 	fileHandle *os.File
 	mu         sync.Mutex
+	// serviceName is set during Init from config and included in WithTrace output
+	serviceName string
 )
 
 // Init initializes simple stdlib loggers according to the provided config.
@@ -24,6 +28,12 @@ func Init(cfg *cfgpkg.Config) error {
 	defer mu.Unlock()
 	if cfg == nil {
 		cfg = &cfgpkg.Config{}
+	}
+	// capture configured service name for semantic convention inclusion
+	if cfg.OTel.ServiceName != "" {
+		serviceName = cfg.OTel.ServiceName
+	} else {
+		serviceName = "switchlist-ng"
 	}
 	InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
 	ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
@@ -118,7 +128,16 @@ func Debugf(format string, v ...interface{}) {
 
 // WithTrace is a stub that would extract trace metadata from context when using OTel.
 func WithTrace(ctx context.Context) string {
-	return ""
+	if ctx == nil {
+		return ""
+	}
+	sc := trace.SpanContextFromContext(ctx)
+	if !sc.IsValid() {
+		return ""
+	}
+	// Emit commonly-used OTel semantic convention fields for logs.
+	// Example: trace_id=..., span_id=..., service.name=...
+	return fmt.Sprintf("trace_id=%s span_id=%s service.name=%s", sc.TraceID().String(), sc.SpanID().String(), serviceName)
 }
 
 // Close flushes and closes any file handles.

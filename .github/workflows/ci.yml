@@ -258,11 +258,13 @@ jobs:
           name: frontend_dist
           path: frontend_dist
 
-      - name: Download dist artifacts from build
-        uses: actions/download-artifact@v4
-        with:
-          name: release-dist
-          path: dist
+      - name: Build local binary for smoke (always use current commit)
+        run: |
+          mkdir -p dist
+          # Build the main binary from source so smoke tests always exercise
+          # the code checked out for this workflow run rather than relying
+          # on previously uploaded artifacts from other runs.
+          go build -o dist/switchlist-ng ./
 
       - name: Set up Go 1.21
         uses: actions/setup-go@v4
@@ -353,11 +355,13 @@ jobs:
       - name: Make smoke script executable
         run: chmod +x ci/tracing-smoke.sh
 
-      - name: Download dist artifacts from build
-        uses: actions/download-artifact@v4
-        with:
-          name: release-dist
-          path: dist
+      - name: Ensure local binary available for tracing smoke
+        run: |
+          mkdir -p dist
+          # Prefer a packaged binary when present, otherwise build from source
+          if ! find dist -type f -iname "*switchlist*" -print -quit >/dev/null 2>&1; then
+            go build -o dist/switchlist-ng ./
+          fi
 
       - name: Run tracing smoke test
         run: ./ci/tracing-smoke.sh

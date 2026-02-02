@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/prometheus/client_golang/prometheus"
-
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -187,133 +185,68 @@ func startAPIServer() {
 
 	// Instrumented handlers (wrap with otelhttp to emit spans and propagate context)
 
-	var httpRequests *prometheus.CounterVec
-	var httpRequestDuration *prometheus.HistogramVec
-
 	if appConfig != nil && appConfig.Server.Metrics {
-		httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sl_http_requests_total",
-			Help: "Total number of HTTP requests",
-		}, []string{"method", "path", "status"})
-
-		httpRequestDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "sl_http_request_duration_seconds",
-			Help:    "HTTP request durations in seconds",
-			Buckets: prometheus.DefBuckets,
-		}, []string{"method", "path"})
-
-		prometheus.MustRegister(httpRequests, httpRequestDuration)
-
-		// Register domain metrics
+		// Register domain metrics (assignment, export, import metrics)
 		metrics.Register()
 
-		// Expose Prometheus metrics; keep otelhttp wrapper for tracing
+		// Expose Prometheus metrics endpoint with default instrumentation
+		// Note: We use promhttp.Handler() directly without custom label instrumentation
+		// to avoid label mismatch panics. Application-level metrics are registered via metrics.Register().
 		http.Handle("/metrics", otelhttp.NewHandler(promhttp.Handler(), "Metrics"))
 	}
 
-	// Helper to create a handler wrapped with otel and (optionally) Prometheus
+	// Helper to create a handler wrapped with otel for tracing propagation
 	var handler http.Handler
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetLayouts), "GetLayouts")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/layouts", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateLayout), "CreateLayout")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/layouts/create", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetTrains), "GetTrains")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/trains", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateTrain), "CreateTrain")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/trains/create", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetCars), "GetCars")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/cars", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateCar), "CreateCar")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/cars/create", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetIndustries), "GetIndustries")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/industries", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleAssignCars), "AssignCars")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/assign-cars", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleGenerateSwitchListNG), "GenerateSwitchList")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/generate-switch-list", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleAssignToTrains), "AssignToTrains")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/assignment/assign-to-trains", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleGenerateCargos), "GenerateCargos")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/assignment/generate-cargos", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleValidateLayout), "ValidateLayout")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/assignment/validate-layout", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleExportLayout), "ExportLayout")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/export/layout", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleImportLayout), "ImportLayout")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/import/layout", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleExportStats), "ExportStats")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/api/export/stats", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleHealth), "Health")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/health", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleReadiness), "Readiness")
-	if appConfig != nil && appConfig.Server.Metrics {
-		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
-	}
 	http.Handle("/readiness", handler)
 
 	// Serve React frontend from ./frontend_dist (preferred) or ./dist fallback, unless disabled

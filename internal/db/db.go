@@ -42,12 +42,18 @@ func InitDatabase() error {
 	}
 
 	// Configure SQLite pragmas to reduce lock contention in CI/tests
-	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
-		return fmt.Errorf("failed to set busy_timeout: %w", err)
+	pragmas := []string{
+		"PRAGMA busy_timeout = 10000",      // 10 seconds timeout for locked database
+		"PRAGMA journal_mode = WAL",        // Write-ahead logging for better concurrency
+		"PRAGMA synchronous = NORMAL",      // Reduce sync overhead, safer than OFF with WAL
 	}
-	if _, err := db.Exec("PRAGMA journal_mode = WAL"); err != nil {
-		return fmt.Errorf("failed to set journal_mode: %w", err)
+	for _, pragma := range pragmas {
+		if _, err := db.Exec(pragma); err != nil {
+			return fmt.Errorf("failed to execute %s: %w", pragma, err)
+		}
 	}
+	// Set connection pool to match expected concurrent connections
+	db.SetMaxOpenConns(25)
 
 	DB = db
 

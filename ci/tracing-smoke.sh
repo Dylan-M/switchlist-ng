@@ -50,7 +50,16 @@ for i in $(seq 1 30); do
   fi
   if [ "$i" -eq 30 ]; then
     echo "Server did not become ready in time; printing logs:" >&2
-    tail -n 200 "$LOG" >&2 || true
+    # Print the log file with explicit checks
+    if [ -f "$LOG" ]; then
+      tail -n 200 "$LOG" >&2
+    else
+      echo "(log file not found: $LOG)" >&2
+    fi
+    # Also check process status
+    if ! kill -0 "$PID" 2>/dev/null; then
+      echo "(backend process $PID has exited)" >&2
+    fi
     exit 2
   fi
   sleep 1

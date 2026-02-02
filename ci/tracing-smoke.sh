@@ -25,7 +25,7 @@ if [ -z "${BACKEND_CMD}" ]; then
   if [ -n "$BIN" ]; then
     BACKEND_CMD="$BIN"
   else
-    BACKEND_CMD="go run ./main.go --api"
+    BACKEND_CMD="go run ."
   fi
   # Ensure the backend runs with the API enabled unless the caller already
   # included the flag in `BACKEND_CMD`.

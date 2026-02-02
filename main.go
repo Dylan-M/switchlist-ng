@@ -194,13 +194,13 @@ func startAPIServer() {
 		httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "sl_http_requests_total",
 			Help: "Total number of HTTP requests",
-		}, []string{"handler"})
+		}, []string{"method", "path", "status"})
 
 		httpRequestDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    "sl_http_request_duration_seconds",
 			Help:    "HTTP request durations in seconds",
 			Buckets: prometheus.DefBuckets,
-		}, []string{"handler", "method"})
+		}, []string{"method", "path"})
 
 		prometheus.MustRegister(httpRequests, httpRequestDuration)
 

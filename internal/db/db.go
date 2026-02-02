@@ -41,6 +41,14 @@ func InitDatabase() error {
 		return fmt.Errorf("failed to ping database: %w", err)
 	}
 
+	// Configure SQLite pragmas to reduce lock contention in CI/tests
+	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
+		return fmt.Errorf("failed to set busy_timeout: %w", err)
+	}
+	if _, err := db.Exec("PRAGMA journal_mode = WAL"); err != nil {
+		return fmt.Errorf("failed to set journal_mode: %w", err)
+	}
+
 	DB = db
 
 	// Use embedded schema.sql so builds with -trimpath still work

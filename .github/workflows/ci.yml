@@ -342,8 +342,9 @@ jobs:
 
   tracing-smoke:
     name: Tracing Smoke
+    needs: [build-linux]
     runs-on: ubuntu-latest
-    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
+    if: ${{ (github.ref == 'refs/heads/master' || github.event_name == 'pull_request') && needs.build-linux.result == 'success' }}
     env:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8

@@ -8,7 +8,7 @@ set -euo pipefail
 # - checks the backend log for the trace id
 
 LOG=ci/backend.log
-: "${BACKEND_CMD:=}">
+: "${BACKEND_CMD:=}"
 
 # Default BACKEND_CMD: prefer a built artifact under ./dist when available
 # Detect OS and find an executable named like 'switchlist' in dist that matches
@@ -16,7 +16,7 @@ LOG=ci/backend.log
 if [ -z "${BACKEND_CMD}" ]; then
   case "$(uname -s)" in
     Linux) os_keyword=linux ;;
-    Darwin) os_keyword=mac || os_keyword=darwin ;;
+    Darwin) os_keyword=darwin ;;
     MINGW*|MSYS*|CYGWIN*|Windows) os_keyword=windows ;;
     *) os_keyword=linux ;;
   esac

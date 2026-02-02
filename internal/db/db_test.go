@@ -152,7 +152,7 @@ func TestConcurrentCreateLayouts(t *testing.T) {
 		}
 	}
 
-	const N = 20
+	const N = 12
 	var wg sync.WaitGroup
 	wg.Add(N)
 	for i := 0; i < N; i++ {

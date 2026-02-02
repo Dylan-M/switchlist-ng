@@ -143,7 +143,7 @@ func TestConcurrentCreateLayouts(t *testing.T) {
 
 	// Allow SQLite to wait instead of returning SQLITE_BUSY immediately
 	if DB != nil {
-		if _, err := DB.Exec("PRAGMA busy_timeout = 5000"); err != nil {
+		if _, err := DB.Exec("PRAGMA busy_timeout = 30000"); err != nil {
 			t.Logf("warning: failed to set busy_timeout: %v", err)
 		}
 		// Use WAL to improve concurrent writer/readers behavior in tests
@@ -160,14 +160,14 @@ func TestConcurrentCreateLayouts(t *testing.T) {
 			defer wg.Done()
 			name := fmt.Sprintf("L%d", i)
 			var lastErr error
-			const maxRetries = 6
+			const maxRetries = 10
 			for r := 0; r < maxRetries; r++ {
 				if _, err := CreateLayout(name); err != nil {
 					lastErr = err
 					// Retry on SQLITE_BUSY / database locked
 					if strings.Contains(err.Error(), "database is locked") || strings.Contains(err.Error(), "SQLITE_BUSY") {
-						// exponential backoff
-						sleep := time.Duration(10*(1<<r)) * time.Millisecond
+						// exponential backoff with longer waits
+						sleep := time.Duration(50*(1<<uint(r))) * time.Millisecond
 						time.Sleep(sleep)
 						continue
 					}

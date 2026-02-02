@@ -43,7 +43,7 @@ func InitDatabase() error {
 
 	// Configure SQLite pragmas to reduce lock contention in CI/tests
 	pragmas := []string{
-		"PRAGMA busy_timeout = 10000",      // 10 seconds timeout for locked database
+		"PRAGMA busy_timeout = 30000",      // 30 seconds timeout for locked database
 		"PRAGMA journal_mode = WAL",        // Write-ahead logging for better concurrency
 		"PRAGMA synchronous = NORMAL",      // Reduce sync overhead, safer than OFF with WAL
 	}

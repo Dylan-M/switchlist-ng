@@ -17,6 +17,7 @@
 
 # Go build cache
 /build/
+/bin/
 .cache/
 .config/
 

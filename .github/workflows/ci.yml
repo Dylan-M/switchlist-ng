@@ -89,7 +89,7 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'release --clean --config .goreleaser.linux.yaml' ||
+            'release --clean --skip-publish --config .goreleaser.linux.yaml' ||
             'release --snapshot --clean --config .goreleaser.linux.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -134,7 +134,7 @@ jobs:
           GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
           export PATH="$GOBIN:$PATH"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            goreleaser release --clean --config .goreleaser.mac.yaml
+            goreleaser release --clean --skip-publish --config .goreleaser.mac.yaml
           else
             goreleaser release --snapshot --clean --config .goreleaser.mac.yaml
           fi
@@ -168,7 +168,7 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'release --clean --config .goreleaser.windows.yaml' ||
+            'release --clean --skip-publish --config .goreleaser.windows.yaml' ||
             'release --snapshot --clean --config .goreleaser.windows.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -381,6 +381,7 @@ jobs:
 
   release:
     name: Create Release
+    needs: [build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     permissions:
@@ -396,16 +397,42 @@ jobs:
         with:
           go-version: '1.25'
 
-      - name: Run GoReleaser
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist-linux
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist-macos
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist-windows
+
+      - name: Consolidate artifacts
+        run: |
+          mkdir -p dist
+          [ -d dist-linux ] && cp -r dist-linux/* dist/ || true
+          [ -d dist-macos ] && cp -r dist-macos/* dist/ || true
+          [ -d dist-windows ] && cp -r dist-windows/* dist/ || true
+          ls -la dist/
+
+      - name: Run GoReleaser to publish consolidated release
         uses: goreleaser/goreleaser-action@v5
         with:
           distribution: goreleaser
           version: latest
-          args: release --clean
+          args: release --config .goreleaser.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload artifacts
+      - name: Upload consolidated artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-artifacts

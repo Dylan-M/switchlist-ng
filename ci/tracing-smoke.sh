@@ -53,6 +53,10 @@ fi
 rm -f "$LOG"
 mkdir -p ci
 
+# Set a valid locale for Fyne (C.UTF-8 is not a valid language tag for Fyne)
+export LC_ALL=en_US.UTF-8
+export LANG=en_US.UTF-8
+
 echo "Starting backend with: $BACKEND_CMD"
 bash -c "$BACKEND_CMD" >"$LOG" 2>&1 &
 PID=$!

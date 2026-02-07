@@ -23,15 +23,18 @@ type TracerProvider struct {
 	tp *sdktrace.TracerProvider
 }
 
-// Init initializes OTel tracing if enabled in config. Returns a provider to shut down later.
-func Init(ctx context.Context, cfg *cfgpkg.Config) (*TracerProvider, error) {
-	// Always set up the propagator to extract trace context from headers,
-	// even if we're not exporting traces. This allows log entries to include trace IDs.
+// SetupPropagator configures the OTel text map propagator to extract trace context from headers.
+// This is called regardless of whether telemetry export is enabled, to enable trace ID logging.
+func SetupPropagator() error {
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{},
 		propagation.Baggage{},
 	))
+	return nil
+}
 
+// Init initializes OTel tracing if enabled in config. Returns a provider to shut down later.
+func Init(ctx context.Context, cfg *cfgpkg.Config) (*TracerProvider, error) {
 	if cfg == nil || !cfg.OTel.Enabled {
 		return nil, nil
 	}
@@ -58,7 +61,6 @@ func Init(ctx context.Context, cfg *cfgpkg.Config) (*TracerProvider, error) {
 		sdktrace.WithResource(res),
 	)
 	otel.SetTracerProvider(tp)
-	// Propagator was already set above to always extract trace context from headers
 	return &TracerProvider{tp: tp}, nil
 }
 

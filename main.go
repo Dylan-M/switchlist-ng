@@ -85,6 +85,12 @@ func main() {
 	}
 	logger.Info("Starting SwitchList-NG application")
 
+	// Always set up OTel text map propagator to extract trace context from headers
+	// This enables trace ID logging even when telemetry export is disabled
+	if err := telemetry.SetupPropagator(); err != nil {
+		logger.Errorf("failed to setup propagator: %v", err)
+	}
+
 	// Initialize telemetry only if enabled in config. Keep provider for shutdown.
 	var tp *telemetry.TracerProvider
 	if cfg != nil && cfg.OTel.Enabled {

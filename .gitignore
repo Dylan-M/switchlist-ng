@@ -64,5 +64,8 @@ ui/playwright-report/
 # Special implementation files
 implementation/
 
+# Demo video script (internal use only)
+docs/DEMO_VIDEO_SCRIPT.md
+
 # SwitchList-NG Database
 .switchlist-ng/

@@ -33,6 +33,8 @@ var (
 	serviceName string
 	// currentLevel controls which messages are logged
 	currentLevel LogLevel = LevelInfo
+	// enableSemanticConventions controls whether to include trace context in logs
+	enableSemanticConventions bool = true
 )
 
 // parseLevel converts a string log level to LogLevel
@@ -118,6 +120,57 @@ func Infof(format string, v ...interface{}) {
 	}
 }
 
+// InfoWithContext logs an info message with OTel semantic conventions from context.
+func InfoWithContext(ctx context.Context, v ...interface{}) {
+	if !shouldLog(LevelInfo) {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if InfoLog == nil {
+		InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
+	}
+	traceCtx := ""
+	if enableSemanticConventions && ctx != nil {
+		traceCtx = WithTrace(ctx)
+	}
+	if traceCtx != "" {
+		InfoLog.Println(append(v, " ["+traceCtx+"]")...)
+		if fileHandle != nil {
+			log.New(fileHandle, "[INFO] ", log.LstdFlags).Println(append(v, " ["+traceCtx+"]")...)
+		}
+	} else {
+		InfoLog.Println(v...)
+		if fileHandle != nil {
+			log.New(fileHandle, "[INFO] ", log.LstdFlags).Println(v...)
+		}
+	}
+}
+
+// InfofWithContext logs a formatted info message with OTel semantic conventions from context.
+func InfofWithContext(ctx context.Context, format string, v ...interface{}) {
+	if !shouldLog(LevelInfo) {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if InfoLog == nil {
+		InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
+	}
+	msg := fmt.Sprintf(format, v...)
+	traceCtx := ""
+	if enableSemanticConventions && ctx != nil {
+		traceCtx = WithTrace(ctx)
+	}
+	if traceCtx != "" {
+		msg = msg + " [" + traceCtx + "]"
+	}
+	InfoLog.Println(msg)
+	if fileHandle != nil {
+		log.New(fileHandle, "[INFO] ", log.LstdFlags).Println(msg)
+	}
+}
+
 // Error logs an error-level message.
 func Error(v ...interface{}) {
 	if !shouldLog(LevelError) {
@@ -150,6 +203,57 @@ func Errorf(format string, v ...interface{}) {
 	}
 }
 
+// ErrorWithContext logs an error message with OTel semantic conventions from context.
+func ErrorWithContext(ctx context.Context, v ...interface{}) {
+	if !shouldLog(LevelError) {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if ErrorLog == nil {
+		ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
+	}
+	traceCtx := ""
+	if enableSemanticConventions && ctx != nil {
+		traceCtx = WithTrace(ctx)
+	}
+	if traceCtx != "" {
+		ErrorLog.Println(append(v, " ["+traceCtx+"]")...)
+		if fileHandle != nil {
+			log.New(fileHandle, "[ERROR] ", log.LstdFlags).Println(append(v, " ["+traceCtx+"]")...)
+		}
+	} else {
+		ErrorLog.Println(v...)
+		if fileHandle != nil {
+			log.New(fileHandle, "[ERROR] ", log.LstdFlags).Println(v...)
+		}
+	}
+}
+
+// ErrorfWithContext logs a formatted error message with OTel semantic conventions from context.
+func ErrorfWithContext(ctx context.Context, format string, v ...interface{}) {
+	if !shouldLog(LevelError) {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if ErrorLog == nil {
+		ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
+	}
+	msg := fmt.Sprintf(format, v...)
+	traceCtx := ""
+	if enableSemanticConventions && ctx != nil {
+		traceCtx = WithTrace(ctx)
+	}
+	if traceCtx != "" {
+		msg = msg + " [" + traceCtx + "]"
+	}
+	ErrorLog.Println(msg)
+	if fileHandle != nil {
+		log.New(fileHandle, "[ERROR] ", log.LstdFlags).Println(msg)
+	}
+}
+
 // Debug logs a debug-level message.
 func Debug(v ...interface{}) {
 	if !shouldLog(LevelDebug) {
@@ -179,6 +283,57 @@ func Debugf(format string, v ...interface{}) {
 	DebugLog.Printf(format+"\n", v...)
 	if fileHandle != nil {
 		log.New(fileHandle, "[DEBUG] ", log.LstdFlags).Printf(format+"\n", v...)
+	}
+}
+
+// DebugWithContext logs a debug message with OTel semantic conventions from context.
+func DebugWithContext(ctx context.Context, v ...interface{}) {
+	if !shouldLog(LevelDebug) {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if DebugLog == nil {
+		DebugLog = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
+	}
+	traceCtx := ""
+	if enableSemanticConventions && ctx != nil {
+		traceCtx = WithTrace(ctx)
+	}
+	if traceCtx != "" {
+		DebugLog.Println(append(v, " ["+traceCtx+"]")...)
+		if fileHandle != nil {
+			log.New(fileHandle, "[DEBUG] ", log.LstdFlags).Println(append(v, " ["+traceCtx+"]")...)
+		}
+	} else {
+		DebugLog.Println(v...)
+		if fileHandle != nil {
+			log.New(fileHandle, "[DEBUG] ", log.LstdFlags).Println(v...)
+		}
+	}
+}
+
+// DebugfWithContext logs a formatted debug message with OTel semantic conventions from context.
+func DebugfWithContext(ctx context.Context, format string, v ...interface{}) {
+	if !shouldLog(LevelDebug) {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if DebugLog == nil {
+		DebugLog = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
+	}
+	msg := fmt.Sprintf(format, v...)
+	traceCtx := ""
+	if enableSemanticConventions && ctx != nil {
+		traceCtx = WithTrace(ctx)
+	}
+	if traceCtx != "" {
+		msg = msg + " [" + traceCtx + "]"
+	}
+	DebugLog.Println(msg)
+	if fileHandle != nil {
+		log.New(fileHandle, "[DEBUG] ", log.LstdFlags).Println(msg)
 	}
 }
 

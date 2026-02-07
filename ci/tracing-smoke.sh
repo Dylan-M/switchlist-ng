@@ -21,10 +21,24 @@ if [ -z "${BACKEND_CMD}" ]; then
     *) os_keyword=linux ;;
   esac
 
+  echo "Looking for binary matching: *switchlist* and *$os_keyword*" >&2
+  echo "Contents of dist directory:" >&2
+  ls -lah dist/ 2>/dev/null || echo "(dist directory not found)" >&2
+  
   BIN=$(find dist -type f -perm /111 -iname "*switchlist*" 2>/dev/null | grep -i "$os_keyword" | head -n1 || true)
+  
+  # If not found directly in dist/, search in subdirectories (GoReleaser creates build/ subdirectories)
+  if [ -z "$BIN" ]; then
+    echo "Not found in dist root, checking subdirectories..." >&2
+    BIN=$(find dist -type f -perm /111 -iname "*switchlist*" 2>/dev/null | head -n1 || true)
+  fi
+  
+  echo "Found binary: $BIN" >&2
+  
   if [ -n "$BIN" ]; then
     BACKEND_CMD="$BIN"
   else
+    echo "No binary found in dist, falling back to go run" >&2
     BACKEND_CMD="go run ."
   fi
   # Ensure the backend runs with the API enabled unless the caller already

@@ -137,16 +137,16 @@ env LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 "$BIN_PATH" --api --webui &> "$LOGFILE" 
 PID=$!
 echo "Started pid $PID"
 
-echo "Waiting for server to start (http://localhost:7713/api/health)..."
+echo "Waiting for server to start (http://localhost:7713/health)..."
 for i in $(seq 1 30); do
-  if curl -fsS --max-time 2 http://localhost:7713/api/health >/dev/null 2>&1; then
+  if curl -fsS --max-time 2 http://localhost:7713/health >/dev/null 2>&1; then
     echo "Health endpoint OK"
     break
   fi
   sleep 1
 done
 
-if ! curl -fsS --max-time 2 http://localhost:7713/api/health >/dev/null 2>&1; then
+if ! curl -fsS --max-time 2 http://localhost:7713/health >/dev/null 2>&1; then
   echo "Health endpoint failed; last logs:" >&2
   tail -n 200 "$LOGFILE" >&2 || true
   exit 4

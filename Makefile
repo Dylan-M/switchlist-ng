@@ -275,9 +275,9 @@ package-smoke: snapshot
 	  cleanup() { echo "Stopping binary (pid=$$PID)"; kill "$$PID" || true; wait "$$PID" 2>/dev/null || true; rm -f "$$LOGFILE"; rm -rf "$$TMPDIR"; }; trap cleanup EXIT; \
 	  echo "Waiting for server to start..."; \
 	  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do \
-	    if curl -fsS http://localhost:7713/api/health >/dev/null 2>&1; then echo "Health endpoint OK"; break; fi; sleep 1; \
+	    if curl -fsS http://localhost:7713/health >/dev/null 2>&1; then echo "Health endpoint OK"; break; fi; sleep 1; \
 	  done; \
-	  if ! curl -fsS http://localhost:7713/api/health >/dev/null 2>&1; then echo "Health endpoint failed; last logs:" >&2; tail -n 200 "$$LOGFILE" >&2; exit 3; fi; \
+	  if ! curl -fsS http://localhost:7713/health >/dev/null 2>&1; then echo "Health endpoint failed; last logs:" >&2; tail -n 200 "$$LOGFILE" >&2; exit 3; fi; \
 	  if ! curl -fsS http://localhost:7713/metrics >/dev/null 2>&1; then echo "Metrics endpoint missing or failed; last logs:" >&2; tail -n 200 "$$LOGFILE" >&2; exit 4; fi; \
 	  echo "Package smoke test passed"; \
 	  rm -f "$$LOGFILE"; rm -rf "$$TMPDIR"; \

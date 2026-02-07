@@ -253,7 +253,7 @@ func startAPIServer() {
 	http.Handle("/health", handler)
 
 	handler = otelhttp.NewHandler(http.HandlerFunc(handleReadiness), "Readiness")
-	http.Handle("/readiness", handler)
+	http.Handle("/ready", handler)
 
 	// Serve React frontend from ./frontend_dist (preferred) or ./dist fallback, unless disabled
 	if !enableWebUI {

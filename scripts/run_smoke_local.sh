@@ -25,16 +25,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Waiting for /api/health to be available at $BASE_URL/api/health"
+echo "Waiting for /health to be available at $BASE_URL/health"
 for i in {1..30}; do
-  if curl -fsS "$BASE_URL/api/health" >/dev/null 2>&1; then
+  if curl -fsS "$BASE_URL/health" >/dev/null 2>&1; then
     echo "Health OK"
     break
   fi
   sleep 1
 done
 
-if ! curl -fsS "$BASE_URL/api/health" >/dev/null 2>&1; then
+if ! curl -fsS "$BASE_URL/health" >/dev/null 2>&1; then
   echo "Server did not become healthy. Last 200 lines of log:"
   tail -n 200 "$LOGFILE"
   exit 2

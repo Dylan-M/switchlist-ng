@@ -6,13 +6,13 @@ set -euo pipefail
 # Example: scripts/smoke_test.sh http://localhost:7713
 
 BASE_URL=${1:-http://localhost:7713}
-HEALTH_URL="$BASE_URL/api/health"
+HEALTH_URL="$BASE_URL/health"
 METRICS_URL="$BASE_URL/metrics"
 
 echo "Checking health endpoint: $HEALTH_URL"
 HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || true)
 if [ "$HTTP_STATUS" != "200" ]; then
-  echo "FAIL: /api/health returned status $HTTP_STATUS"
+  echo "FAIL: /health returned status $HTTP_STATUS"
   exit 2
 fi
 

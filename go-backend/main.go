@@ -212,7 +212,7 @@ func main() {
 	if appConfig != nil && appConfig.Server.Metrics {
 		handler = promhttp.InstrumentHandlerCounter(httpRequests, promhttp.InstrumentHandlerDuration(httpRequestDuration, handler))
 	}
-	http.Handle("/readiness", handler)
+	http.Handle("/ready", handler)
 
 	// Serve frontend from ../dist directory (React build output)
 	// When embedded in production binary, this will be built in via build script

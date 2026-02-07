@@ -587,6 +587,14 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Log health check with trace context for observability
+	traceCtx := logger.WithTrace(r.Context())
+	if traceCtx != "" {
+		logger.Info("Health check - " + traceCtx)
+	} else {
+		logger.Info("Health check")
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "healthy",

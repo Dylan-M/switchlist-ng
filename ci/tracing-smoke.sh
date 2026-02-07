@@ -22,15 +22,17 @@ if [ -z "${BACKEND_CMD}" ]; then
   esac
 
   echo "Looking for binary matching: *switchlist* and *$os_keyword*" >&2
-  echo "Contents of dist directory:" >&2
-  ls -lah dist/ 2>/dev/null || echo "(dist directory not found)" >&2
   
-  BIN=$(find dist -type f -perm /111 -iname "*switchlist*" 2>/dev/null | grep -i "$os_keyword" | head -n1 || true)
+  BIN=$(find dist -type f -iname "*switchlist*" 2>/dev/null | grep -i "$os_keyword" | grep -v "\.tar\.gz\|\.deb\|\.rpm\|\.apk" | head -n1 || true)
   
-  # If not found directly in dist/, search in subdirectories (GoReleaser creates build/ subdirectories)
+  # If not found with OS filter, try any switchlist binary (but exclude archives)
   if [ -z "$BIN" ]; then
-    echo "Not found in dist root, checking subdirectories..." >&2
-    BIN=$(find dist -type f -perm /111 -iname "*switchlist*" 2>/dev/null | head -n1 || true)
+    BIN=$(find dist -type f -iname "*switchlist*" 2>/dev/null | grep -v "\.tar\.gz\|\.deb\|\.rpm\|\.apk" | head -n1 || true)
+  fi
+  
+  # Make binary executable if found
+  if [ -n "$BIN" ] && [ -f "$BIN" ]; then
+    chmod +x "$BIN"
   fi
   
   echo "Found binary: $BIN" >&2

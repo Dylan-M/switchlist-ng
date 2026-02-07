@@ -1,0 +1,172 @@
+groups:
+  - name: switchlist_alerts
+    interval: 30s
+    rules:
+      # Assignment operation failures
+      - alert: AssignmentHighErrorRate
+        expr: |
+          (rate(switchlist_assignment_errors_total[5m]) / rate(switchlist_assignment_attempts_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High assignment error rate ({{ $value | humanizePercentage }})"
+          description: "Assignment errors exceed 10% over last 5 minutes on {{ $labels.instance }}"
+
+      - alert: AssignmentServiceDown
+        expr: rate(switchlist_assignment_attempts_total[5m]) == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: switchlist
+        annotations:
+          summary: "Assignment service appears down"
+          description: "No assignment attempts detected on {{ $labels.instance }} for 2 minutes"
+
+      # Import/Export operation failures
+      - alert: ImportHighErrorRate
+        expr: |
+          (rate(switchlist_import_errors_total[5m]) / rate(switchlist_import_attempts_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High import error rate ({{ $value | humanizePercentage }})"
+          description: "Import errors exceed 5% over last 5 minutes on {{ $labels.instance }}"
+
+      - alert: ExportHighErrorRate
+        expr: |
+          (rate(switchlist_export_errors_total[5m]) / rate(switchlist_export_attempts_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High export error rate ({{ $value | humanizePercentage }})"
+          description: "Export errors exceed 5% over last 5 minutes on {{ $labels.instance }}"
+
+      # Operation latency alerts
+      - alert: AssignmentHighLatency
+        expr: |
+          histogram_quantile(0.95, rate(switchlist_assignment_duration_seconds_bucket[5m])) > 30
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High assignment latency (p95: {{ $value | humanizeDuration }})"
+          description: "95th percentile assignment duration exceeds 30s on {{ $labels.instance }}"
+
+      - alert: ImportHighLatency
+        expr: |
+          histogram_quantile(0.95, rate(switchlist_import_duration_seconds_bucket[5m])) > 60
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High import latency (p95: {{ $value | humanizeDuration }})"
+          description: "95th percentile import duration exceeds 60s on {{ $labels.instance }}"
+
+      - alert: ExportHighLatency
+        expr: |
+          histogram_quantile(0.95, rate(switchlist_export_duration_seconds_bucket[5m])) > 60
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High export latency (p95: {{ $value | humanizeDuration }})"
+          description: "95th percentile export duration exceeds 60s on {{ $labels.instance }}"
+
+      # HTTP handler errors
+      - alert: HTTPErrorRateHigh
+        expr: |
+          (rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m])) > 0.01
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High HTTP error rate ({{ $value | humanizePercentage }})"
+          description: "5xx errors exceed 1% on {{ $labels.instance }}"
+
+      - alert: HTTPErrorRateCritical
+        expr: |
+          (rate(http_requests_total{status=~"5.."}[1m]) / rate(http_requests_total[1m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          service: switchlist
+        annotations:
+          summary: "Critical HTTP error rate ({{ $value | humanizePercentage }})"
+          description: "5xx errors exceed 5% on {{ $labels.instance }}"
+
+      # Health check failures
+      - alert: HealthCheckFailing
+        expr: switchlist_health_check_failures_total > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "Health check failing"
+          description: "Health check endpoint returned non-2xx status on {{ $labels.instance }}"
+
+      # Metrics endpoint unavailable
+      - alert: MetricsEndpointDown
+        expr: up{job="switchlist"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: switchlist
+        annotations:
+          summary: "Metrics endpoint down"
+          description: "Cannot scrape metrics from {{ $labels.instance }} for 2 minutes"
+
+      # Distributed tracing issues
+      - alert: TracingExportFailures
+        expr: rate(switchlist_tracing_export_failures_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "Tracing export failures detected"
+          description: "Cannot export traces to OTLP endpoint on {{ $labels.instance }}"
+
+      # Database connection issues
+      - alert: DatabaseConnectionErrors
+        expr: rate(switchlist_db_connection_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "Database connection errors"
+          description: "Database connection failures detected on {{ $labels.instance }}"
+
+      # Resource utilization
+      - alert: HighMemoryUsage
+        expr: |
+          (process_resident_memory_bytes / 1024 / 1024) > 500
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High memory usage ({{ $value | humanize }}MB)"
+          description: "Memory usage exceeds 500MB on {{ $labels.instance }}"
+
+      - alert: HighCPUUsage
+        expr: |
+          rate(process_cpu_seconds_total[5m]) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          service: switchlist
+        annotations:
+          summary: "High CPU usage"
+          description: "CPU usage exceeds 80% over 5 minutes on {{ $labels.instance }}"

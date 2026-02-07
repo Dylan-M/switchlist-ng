@@ -43,15 +43,25 @@ PID=$!
 trap 'kill "$PID" >/dev/null 2>&1 || true' EXIT
 
 echo "Waiting for server to become ready..."
-for i in $(seq 1 30); do
+MAX_WAIT=60  # Increase from 30 to 60 seconds to allow for go run compilation time
+for i in $(seq 1 $MAX_WAIT); do
   if curl -sSf http://localhost:7713/health >/dev/null 2>&1; then
-    echo "Server ready"
+    echo "Server ready after $i seconds"
     break
   fi
-  if [ "$i" -eq 30 ]; then
+  # Log progress every 10 seconds
+  if [ $((i % 10)) -eq 0 ]; then
+    echo "Still waiting... ($i/$MAX_WAIT seconds)"
+    if [ -f "$LOG" ]; then
+      echo "Log so far:"
+      tail -n 5 "$LOG"
+    fi
+  fi
+  if [ "$i" -eq $MAX_WAIT ]; then
     echo "Server did not become ready in time; printing logs:" >&2
     # Print the log file with explicit checks
     if [ -f "$LOG" ]; then
+      echo "=== Backend logs (last 200 lines) ===" >&2
       tail -n 200 "$LOG" >&2
     else
       echo "(log file not found: $LOG)" >&2
@@ -79,7 +89,7 @@ PY
 TRACEP="00-${TRACE_ID}-${SPAN_ID}-01"
 
 echo "Sending request with traceparent: $TRACEP"
-curl -s -H "traceparent: $TRACEP" http://localhost:7713/api/health >/dev/null || true
+curl -s -H "traceparent: $TRACEP" http://localhost:7713/health >/dev/null || true
 
 sleep 1
 echo "Checking backend logs for trace id: $TRACE_ID"

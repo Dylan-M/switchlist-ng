@@ -57,6 +57,10 @@ fyne_*_test
 golang-coverage.out
 coverage/
 
+# Test result files
+ui/test-results/
+ui/playwright-report/
+
 # Special implementation files
 implementation/
 

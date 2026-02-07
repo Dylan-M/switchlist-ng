@@ -89,8 +89,8 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'release --clean --skip-publish --config .goreleaser.linux.yaml' ||
-            'release --snapshot --clean --config .goreleaser.linux.yaml' }}
+            'build --clean --config .goreleaser.linux.yaml' ||
+            'build --snapshot --clean --config .goreleaser.linux.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -134,9 +134,9 @@ jobs:
           GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
           export PATH="$GOBIN:$PATH"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            goreleaser release --clean --skip-publish --config .goreleaser.mac.yaml
+            goreleaser build --clean --config .goreleaser.mac.yaml
           else
-            goreleaser release --snapshot --clean --config .goreleaser.mac.yaml
+            goreleaser build --snapshot --clean --config .goreleaser.mac.yaml
           fi
 
   build-windows:
@@ -168,8 +168,8 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'release --clean --skip-publish --config .goreleaser.windows.yaml' ||
-            'release --snapshot --clean --config .goreleaser.windows.yaml' }}
+            'build --clean --config .goreleaser.windows.yaml' ||
+            'build --snapshot --clean --config .goreleaser.windows.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

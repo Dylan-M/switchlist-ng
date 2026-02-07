@@ -1,22 +1,22 @@
-version: 2
 
-project_name: switchlist
+version: 2
+project_name: switchlist-ng
 
 before:
   hooks:
     # Build React web UI (served alongside native UI)
-    - cd switchlist/ui && npm install && npm run build
-    # Create dist directory and copy React build output for HTTP server embedding
-    - bash -c 'if [ -d switchlist/ui/dist ]; then mkdir -p switchlist/dist && cp -r switchlist/ui/dist/* switchlist/dist/; fi'
+    - bash -lc 'cd ui && npm install && npm run build'
+    # Create frontend_dist directory and copy React build output for HTTP server embedding
+    - bash -c 'if [ -d ui/dist ]; then mkdir -p frontend_dist && cp -r ui/dist/* frontend_dist/; fi'
     # Tidy Go modules (Fyne native UI + HTTP server + embedded React WebUI)
-    - cd switchlist && go mod tidy
+    - go mod tidy
 
 builds:
   # Linux builds (Fyne native UI + HTTP server + embedded React WebUI)
   - id: linux-amd64
-    main: ./main.go
-    dir: switchlist
-    binary: switchlist
+    main: .
+    dir: .
+    binary: switchlist-ng_linux_amd64
     goos:
       - linux
     goarch:
@@ -29,84 +29,57 @@ builds:
       - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
 
   # Linux ARM64 build (Fyne native UI + HTTP server + embedded React WebUI)
-  - id: linux-arm64
-    main: ./main.go
-    dir: switchlist
-    binary: switchlist
-    goos:
-      - linux
-    goarch:
-      - arm64
-    env:
-      - CGO_ENABLED=1
-    flags:
-      - -trimpath
-    ldflags:
-      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+  # - id: linux-arm64
+  #   main: .
+  #   dir: .
+  #   binary: switchlist-ng_linux_arm64
+  #   goos:
+  #     - linux
+  #   goarch:
+  #     - arm64
+  #   env:
+  #     - CGO_ENABLED=1
+  #     - CC=aarch64-linux-gnu-gcc
+  #   flags:
+  #     - -trimpath
+  #   ldflags:
+  #     - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
 
   # Windows builds (Fyne native UI + HTTP server + embedded React WebUI)
   - id: windows-amd64
-    main: ./main.go
-    dir: switchlist
-    binary: switchlist.exe
+    main: .
+    dir: .
+    binary: switchlist-ng_windows_amd64
     goos:
       - windows
     goarch:
       - amd64
     env:
       - CGO_ENABLED=1
+      - CC=x86_64-w64-mingw32-gcc
     flags:
       - -trimpath
     ldflags:
       - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
 
   # Windows ARM64 build (Fyne native UI + HTTP server + embedded React WebUI)
-  - id: windows-arm64
-    main: ./main.go
-    dir: switchlist
-    binary: switchlist.exe
-    goos:
-      - windows
-    goarch:
-      - arm64
-    env:
-      - CGO_ENABLED=1
-    flags:
-      - -trimpath
-    ldflags:
-      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+  # - id: windows-arm64
+  #   main: .
+  #   dir: .
+  #   binary: switchlist-ng_windows_arm64
+  #   goos:
+  #     - windows
+  #   goarch:
+  #     - arm64
+  #   env:
+  #     - CGO_ENABLED=1
+  #   flags:
+  #     - -trimpath
+  #   ldflags:
+  #     - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
 
   # macOS builds (Fyne native UI + HTTP server + embedded React WebUI)
-  - id: macos-amd64
-    main: ./main.go
-    dir: switchlist
-    binary: switchlist
-    goos:
-      - darwin
-    goarch:
-      - amd64
-    env:
-      - CGO_ENABLED=1
-    flags:
-      - -trimpath
-    ldflags:
-      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
-
-  # macOS ARM64 build (Apple Silicon, Fyne native UI + HTTP server + embedded React WebUI)
-  - id: macos-arm64
-    main: ./main.go
-    dir: switchlist
-    binary: switchlist
-    goos:
-      - darwin
-    goarch:
-      - arm64
-    env:
-      - CGO_ENABLED=1
-    flags:
-      - -trimpath
-    ldflags:
-      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+  # macOS builds removed from default config; use .goreleaser.mac.yaml on macOS runners
 
 # Create distributable archives (tar.gz for Unix, zip for Windows)
 archives:
@@ -116,18 +89,22 @@ archives:
       - README.md
       - CHANGELOG.md
       - docs/**/*
+    wrap_in_directory: false
 
-# Create native packages for Linux (pure Go, no runtime dependencies)
+# Create native packages for Linux. Add distro-specific runtime deps so
+# installers declare required X11/OpenGL libs used by the Fyne GUI.
 nfpms:
-  - package_name: switchlist
+  - package_name: switchlist-ng
     homepage: https://github.com/Dylan-M/switchlist
-    maintainer: Dylan Myers <dylan@example.com>
+    maintainer: Dylan Myers <ralgith@gmail.com>
     description: Cross-platform model railroad switching list generator with native UI and web interface
     license: BSD-2-Clause
     formats:
       - deb
       - rpm
       - apk
+    # Top-level list left intentionally empty; platform-specific lists are
+    # provided under the format-specific sections below to match package names
     dependencies: []
     bindir: /usr/bin
     contents:
@@ -143,6 +120,49 @@ nfpms:
     rpm:
       signature:
         key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+    apk: {}
+    # Per-format dependency overrides (use 'overrides' to provide format-specific
+    # dependency lists because nfpm expects them there).
+    overrides:
+      deb:
+        dependencies:
+          - libx11-6
+          - libgl1
+          - libxrandr2
+          - libxxf86vm1
+          - libxi6
+          - libxcursor1
+          - libxinerama1
+          - libxext6
+          - libxrender1
+          - libxfixes3
+          - libxau6
+      rpm:
+        dependencies:
+          - libX11
+          - mesa-libGL
+          - libXrandr
+          - libXxf86vm
+          - libXi
+          - libXcursor
+          - libXinerama
+          - libXext
+          - libXrender
+          - libXfixes
+          - libXau
+      apk:
+        dependencies:
+          - libx11
+          - mesa-gl
+          - libxrandr
+          - libxxf86vm
+          - libxi
+          - libxcursor
+          - libxinerama
+          - libxext
+          - libxrender
+          - libxfixes
+          - libxau
 
 checksum:
   name_template: 'checksums.txt'
@@ -170,7 +190,7 @@ release:
   header: |
     ## SwitchList-NG {{.Version}}
 
-    This release includes cross-platform native applications for Windows, macOS, and Linux.
+    This release includes cross-platform native applications for Windows and Linux.
 
     ### What's New
 
@@ -181,10 +201,6 @@ release:
     **Windows**:
     - Download `switchlist-{{.Version}}-windows-x86_64.zip` or portable
     - Extract and run `switchlist.exe`
-
-    **macOS**:
-    - Download `switchlist-{{.Version}}-darwin-x86_64.tar.gz` or `switchlist-{{.Version}}-darwin-arm64.tar.gz`
-    - Extract and run the binary
 
     **Linux**:
     - DEB: `sudo dpkg -i switchlist_{{.Version}}_amd64.deb`

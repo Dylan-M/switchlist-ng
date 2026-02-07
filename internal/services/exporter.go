@@ -32,12 +32,16 @@ package services
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"time"
 
 	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/metrics"
 	"github.com/Dylan-M/switchlist-ng/internal/models"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"gopkg.in/yaml.v3"
 )
 
@@ -83,6 +87,21 @@ func NewExporter() *Exporter {
 
 // ExportLayout exports a layout to YAML format
 func (e *Exporter) ExportLayout(opts ExportOptions) ([]byte, error) {
+	return e.ExportLayoutWithCtx(context.Background(), opts)
+}
+
+// ExportLayoutWithCtx exports a layout to YAML format using provided context for tracing.
+func (e *Exporter) ExportLayoutWithCtx(ctx context.Context, opts ExportOptions) ([]byte, error) {
+	tracer := otel.Tracer("services.exporter")
+	ctx, span := tracer.Start(ctx, "ExportLayout")
+	defer span.End()
+	span.SetAttributes(attribute.String("layout_id", opts.LayoutID), attribute.Bool("compress", opts.Compress))
+
+	if metrics.ExportRequests != nil {
+		metrics.ExportRequests.Inc()
+	}
+	start := time.Now()
+
 	if opts.LayoutID == "" {
 		return nil, fmt.Errorf("layout ID required for export")
 	}
@@ -162,6 +181,10 @@ func (e *Exporter) ExportLayout(opts ExportOptions) ([]byte, error) {
 	// Marshal to YAML
 	data, err := yaml.Marshal(export)
 	if err != nil {
+		span.RecordError(err)
+		if metrics.ImportErrors != nil {
+			metrics.ImportErrors.Inc()
+		}
 		return nil, fmt.Errorf("failed to marshal YAML: %w", err)
 	}
 
@@ -170,16 +193,35 @@ func (e *Exporter) ExportLayout(opts ExportOptions) ([]byte, error) {
 		var buf bytes.Buffer
 		gz := gzip.NewWriter(&buf)
 		if _, err := gz.Write(data); err != nil {
+			span.RecordError(err)
 			return nil, fmt.Errorf("failed to compress: %w", err)
 		}
 		if err := gz.Close(); err != nil {
+			span.RecordError(err)
 			return nil, fmt.Errorf("failed to close gzip: %w", err)
 		}
 		// Encode to base64 for safe transport
 		encoded := base64.StdEncoding.EncodeToString(buf.Bytes())
+		if metrics.ExportUncompressedBytes != nil {
+			metrics.ExportUncompressedBytes.Add(float64(len(data)))
+		}
+		if metrics.ExportCompressedBytes != nil {
+			metrics.ExportCompressedBytes.Add(float64(len(encoded)))
+		}
+		if metrics.ExportDuration != nil {
+			metrics.ExportDuration.Observe(time.Since(start).Seconds())
+		}
+		span.SetAttributes(attribute.Int("uncompressed_size", len(data)), attribute.Int("compressed_size", len(encoded)))
 		return []byte(encoded), nil
 	}
 
+	if metrics.ExportUncompressedBytes != nil {
+		metrics.ExportUncompressedBytes.Add(float64(len(data)))
+	}
+	if metrics.ExportDuration != nil {
+		metrics.ExportDuration.Observe(time.Since(start).Seconds())
+	}
+	span.SetAttributes(attribute.Int("uncompressed_size", len(data)))
 	return data, nil
 }
 
@@ -212,19 +254,30 @@ type ExportStatistics struct {
 
 // GetExportStatistics returns size and entity count information
 func (e *Exporter) GetExportStatistics(opts ExportOptions) (*ExportStatistics, error) {
+	return e.GetExportStatisticsWithCtx(context.Background(), opts)
+}
+
+// GetExportStatisticsWithCtx returns size and entity count information with tracing.
+func (e *Exporter) GetExportStatisticsWithCtx(ctx context.Context, opts ExportOptions) (*ExportStatistics, error) {
+	tracer := otel.Tracer("services.exporter")
+	ctx, span := tracer.Start(ctx, "GetExportStatistics")
+	defer span.End()
+
 	stats := &ExportStatistics{}
 
 	// Get uncompressed export
-	uncompressed, err := e.ExportLayout(opts)
+	uncompressed, err := e.ExportLayoutWithCtx(ctx, opts)
 	if err != nil {
+		span.RecordError(err)
 		return nil, err
 	}
 	stats.UncompressedSize = len(uncompressed)
 
 	// Get compressed export if requested
 	if opts.Compress {
-		compressed, err := e.ExportLayout(opts)
+		compressed, err := e.ExportLayoutWithCtx(ctx, opts)
 		if err != nil {
+			span.RecordError(err)
 			return nil, err
 		}
 		stats.CompressedSize = len(compressed)
@@ -262,6 +315,8 @@ func (e *Exporter) GetExportStatistics(opts ExportOptions) (*ExportStatistics, e
 		cargos, _ := db.GetCargos(opts.LayoutID)
 		stats.CargoCount = len(cargos)
 	}
+
+	span.SetAttributes(attribute.Int("uncompressed_size", stats.UncompressedSize), attribute.Int("train_count", stats.TrainCount), attribute.Int("car_count", stats.CarCount))
 
 	return stats, nil
 }

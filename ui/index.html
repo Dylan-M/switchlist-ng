@@ -4,11 +4,38 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tauri + React + Typescript</title>
+    <title>SwitchList-NG</title>
   </head>
 
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function(){
+        function humanizeSegment(s){
+          return s.replace(/[-_]/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase()});
+        }
+        function updateTitle(){
+          try{
+            var parts = location.pathname.split('/').filter(Boolean);
+            if(parts.length === 0){
+              document.title = 'SwitchList-NG — Dashboard';
+              return;
+            }
+            var crumb = parts.map(humanizeSegment).join(' · ');
+            document.title = 'SwitchList-NG — ' + crumb;
+          }catch(e){
+            document.title = 'SwitchList-NG';
+          }
+        }
+        // monkey-patch history methods so SPA navigation updates title
+        var _push = history.pushState;
+        history.pushState = function(){ _push.apply(this, arguments); updateTitle(); };
+        var _replace = history.replaceState;
+        history.replaceState = function(){ _replace.apply(this, arguments); updateTitle(); };
+        window.addEventListener('popstate', updateTitle);
+        updateTitle();
+      })();
+    </script>
   </body>
 </html>

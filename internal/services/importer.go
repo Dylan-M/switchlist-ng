@@ -32,10 +32,15 @@ package services
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/base64"
 	"fmt"
+	"time"
 
 	"github.com/Dylan-M/switchlist-ng/internal/db"
+	"github.com/Dylan-M/switchlist-ng/internal/metrics"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"gopkg.in/yaml.v3"
 )
 
@@ -86,9 +91,22 @@ func NewImporter() *Importer {
 
 // ParseExportData parses YAML export data, handling compression
 func (im *Importer) ParseExportData(data []byte) (*ExportFormat, error) {
+	return im.ParseExportDataWithCtx(context.Background(), data)
+}
+
+// ParseExportDataWithCtx parses YAML export data, handling compression and recording a trace span.
+func (im *Importer) ParseExportDataWithCtx(ctx context.Context, data []byte) (*ExportFormat, error) {
+	tracer := otel.Tracer("services.importer")
+	ctx, span := tracer.Start(ctx, "ParseExportData")
+	defer span.End()
+
 	// First, try to parse YAML directly (handles uncompressed exports)
 	export := &ExportFormat{}
 	if err := yaml.Unmarshal(data, export); err == nil {
+		span.SetAttributes(attribute.Int("raw_size", len(data)))
+		if metrics.ImportRequests != nil {
+			metrics.ImportRequests.Inc()
+		}
 		return export, nil
 	} else {
 		// Preserve YAML error for clearer messages if other attempts fail
@@ -98,20 +116,27 @@ func (im *Importer) ParseExportData(data []byte) (*ExportFormat, error) {
 		if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
 			reader, err := gzip.NewReader(bytes.NewReader(data))
 			if err != nil {
+				span.RecordError(err)
 				return nil, fmt.Errorf("failed to read gzip data: %w", err)
 			}
 			defer reader.Close()
 
 			buf := new(bytes.Buffer)
 			if _, err := buf.ReadFrom(reader); err != nil {
+				span.RecordError(err)
 				return nil, fmt.Errorf("failed to decompress data: %w", err)
 			}
 			decoded := buf.Bytes()
 
 			export = &ExportFormat{}
 			if err := yaml.Unmarshal(decoded, export); err != nil {
+				span.RecordError(err)
+				if metrics.ImportErrors != nil {
+					metrics.ImportErrors.Inc()
+				}
 				return nil, fmt.Errorf("failed to parse YAML after gzip decompress: %w", err)
 			}
+			span.SetAttributes(attribute.Int("decompressed_size", len(decoded)))
 			return export, nil
 		}
 
@@ -119,6 +144,7 @@ func (im *Importer) ParseExportData(data []byte) (*ExportFormat, error) {
 		decoded, err := base64.StdEncoding.DecodeString(string(data))
 		if err != nil {
 			// Neither YAML, raw gzip, nor base64 — return original YAML error
+			span.RecordError(yamlErr)
 			return nil, fmt.Errorf("failed to parse YAML: %w", yamlErr)
 		}
 
@@ -126,23 +152,33 @@ func (im *Importer) ParseExportData(data []byte) (*ExportFormat, error) {
 		if len(decoded) >= 2 && decoded[0] == 0x1f && decoded[1] == 0x8b {
 			reader, err := gzip.NewReader(bytes.NewReader(decoded))
 			if err != nil {
+				span.RecordError(err)
 				return nil, fmt.Errorf("failed to read gzip data: %w", err)
 			}
 			defer reader.Close()
 
 			buf := new(bytes.Buffer)
 			if _, err := buf.ReadFrom(reader); err != nil {
+				span.RecordError(err)
 				return nil, fmt.Errorf("failed to decompress data: %w", err)
 			}
 			decoded = buf.Bytes()
+			span.SetAttributes(attribute.Int("decoded_decompressed_size", len(decoded)))
 		}
 
 		// Try to unmarshal the decoded (and possibly decompressed) bytes as YAML
 		export = &ExportFormat{}
 		if err := yaml.Unmarshal(decoded, export); err != nil {
+			span.RecordError(err)
+			if metrics.ImportErrors != nil {
+				metrics.ImportErrors.Inc()
+			}
 			return nil, fmt.Errorf("failed to parse YAML after base64/gzip decode: %w", err)
 		}
 
+		if metrics.ImportRequests != nil {
+			metrics.ImportRequests.Inc()
+		}
 		return export, nil
 	}
 }
@@ -152,12 +188,29 @@ func (im *Importer) ParseExportData(data []byte) (*ExportFormat, error) {
 // In skip mode: conflicting entities are skipped (Errors list)
 // New entities are always created if they don't exist (TrainsImported, CarsImported, etc.)
 func (im *Importer) ImportLayout(export *ExportFormat, opts ImportOptions) *ImportResult {
+	// Keep original behavior while delegating to context-aware implementation
+	return im.ImportLayoutWithCtx(context.Background(), export, opts)
+}
+
+// ImportLayoutWithCtx imports data from an ExportFormat into target layout and records spans.
+func (im *Importer) ImportLayoutWithCtx(ctx context.Context, export *ExportFormat, opts ImportOptions) *ImportResult {
+	tracer := otel.Tracer("services.importer")
+	ctx, span := tracer.Start(ctx, "ImportLayout")
+	defer span.End()
+	span.SetAttributes(attribute.String("target_layout_id", opts.TargetLayoutID), attribute.String("conflict_resolution", string(opts.ConflictResolution)))
+
 	result := &ImportResult{}
+
+	if metrics.ImportRequests != nil {
+		metrics.ImportRequests.Inc()
+	}
+	start := time.Now()
 
 	// Validate target layout exists
 	_, err := db.GetLayout(opts.TargetLayoutID)
 	if err != nil {
 		result.Errors = append(result.Errors, fmt.Sprintf("target layout not found: %s", opts.TargetLayoutID))
+		span.RecordError(err)
 		return result
 	}
 
@@ -294,6 +347,17 @@ func (im *Importer) ImportLayout(export *ExportFormat, opts ImportOptions) *Impo
 
 	// Mark as successful if no critical errors
 	result.Success = len(result.Errors) == 0 || opts.ConflictResolution == ConflictMerge
+
+	span.SetAttributes(attribute.Int("trains_imported", result.TrainsImported), attribute.Int("cars_imported", result.CarsImported), attribute.Int("conflicts_found", result.ConflictsFound))
+	if metrics.ImportConflicts != nil {
+		metrics.ImportConflicts.Add(float64(result.ConflictsFound))
+	}
+	if metrics.ImportDuration != nil {
+		metrics.ImportDuration.Observe(time.Since(start).Seconds())
+	}
+	if len(result.Errors) > 0 && metrics.ImportErrors != nil {
+		metrics.ImportErrors.Add(float64(len(result.Errors)))
+	}
 
 	return result
 }

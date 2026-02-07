@@ -17,6 +17,9 @@
 
 # Go build cache
 /build/
+/bin/
+.cache/
+.config/
 
 # IDE/editor files
 .idea/
@@ -29,11 +32,13 @@ node_modules/
 # Build output (React)
 build/
 dist/
+frontend_dist/
 
 # Log files
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+ci/*.log
 
 # OS generated files
 .DS_Store
@@ -52,5 +57,12 @@ fyne_*_test
 golang-coverage.out
 coverage/
 
+# Test result files
+ui/test-results/
+ui/playwright-report/
+
 # Special implementation files
 implementation/
+
+# SwitchList-NG Database
+.switchlist-ng/

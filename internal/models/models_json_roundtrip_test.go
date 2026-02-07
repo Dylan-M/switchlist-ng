@@ -25,7 +25,7 @@ func TestModelsJSONRoundTrip_Cases(t *testing.T) {
 		{"Layout", Layout{ID: "layout-1", Name: "L", Industries: []Industry{industry}}},
 		{"Car", Car{ID: "car-a", Number: "123", Type: "box", Owner: "SP", CreatedAt: "2025-02-02"}},
 		{"Train", Train{ID: "train-1", Name: "Local", Type: "local", CarIDs: []string{"car-a"}}},
-		{"Report", Report{ID: "rep-1", LayoutID: "layout-1", TrainID: "train-1", ReportType: ReportTypeSwitchList-NG, Content: []byte("x"), CreatedAt: now, UpdatedAt: now}},
+		{"Report", Report{ID: "rep-1", LayoutID: "layout-1", TrainID: "train-1", ReportType: ReportTypeSwitchListNG, Content: []byte("x"), CreatedAt: now, UpdatedAt: now}},
 		{"CarAssignment", CarAssignment{CarID: "car-a", TrainID: "train-1", DoorNumber: &door, Success: true}},
 	}
 

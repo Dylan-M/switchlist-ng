@@ -12,8 +12,8 @@ func TestTrainServiceGenerateSwitch_NotImplemented(t *testing.T) {
 
 	ts := NewTrainService()
 	_, err := ts.GenerateSwitch("no-such-train")
-	if err == nil || !strings.Contains(err.Error(), "not yet implemented") {
-		t.Fatalf("expected not implemented error from GenerateSwitch, got: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "failed to load train") {
+		t.Fatalf("expected train-load error from GenerateSwitch, got: %v", err)
 	}
 }
 

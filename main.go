@@ -1,27 +1,48 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/Dylan-M/switchlist-ng/internal/config"
 	"github.com/Dylan-M/switchlist-ng/internal/db"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
+	"github.com/Dylan-M/switchlist-ng/internal/metrics"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
+	"github.com/Dylan-M/switchlist-ng/internal/telemetry"
 	"gopkg.in/yaml.v3"
 )
 
-const port = 7713
+var port = 7713
+
+// appConfig holds the loaded runtime configuration for handlers and server behavior
+var appConfig *config.Config
 
 var (
+	// Build metadata - set at build time with -ldflags
+	// Exported build variables used by GoReleaser/ldflags
+	Version = "dev"
+	Commit  = "none"
+	Date    = "unknown"
+
 	layoutService     *services.LayoutService
 	trainService      *services.TrainService
 	carService        *services.CarService
 	industryService   *services.IndustryService
 	assignmentService *services.AssignmentService
+	// CLI flags controlling server/WebUI startup
+	enableAPI   bool
+	enableWebUI bool
 )
 
 func init() {
@@ -33,15 +54,66 @@ func init() {
 }
 
 func main() {
-	// Initialize logger
+	// Parse CLI flags early so startup behavior can be controlled
+	// By default the REST API and Web UI are disabled; enable with --api and/or --webui
+	flag.BoolVar(&enableAPI, "api", false, "Enable REST API server (disabled by default)")
+	flag.BoolVar(&enableWebUI, "webui", false, "Serve the Web UI frontend (disabled by default). Implies --api")
+	versionFlag := flag.Bool("version", false, "Print version and exit")
+	flag.Parse()
+
+	// If user only wants the version, print it and exit immediately.
+	if versionFlag != nil && *versionFlag {
+		fmt.Printf("SwitchList-NG %s (commit: %s, built: %s)\n", Version, Commit, Date)
+		return
+	}
+
+	// If user requested the Web UI, ensure API server is enabled to serve it
+	if enableWebUI && !enableAPI {
+		enableAPI = true
+	}
+
+	// Load configuration (defaults if no config file present)
+	cfg, err := config.Load("")
+	if err != nil {
+		log.Fatalf("failed to load config: %v", err)
+	}
+	appConfig = cfg
+
+	// Initialize logger from config
+	if err := logger.Init(cfg); err != nil {
+		log.Fatalf("failed to initialize logger: %v", err)
+	}
 	logger.Info("Starting SwitchList-NG application")
+
+	// Always set up OTel text map propagator to extract trace context from headers
+	// This enables trace ID logging even when telemetry export is disabled
+	if err := telemetry.SetupPropagator(); err != nil {
+		logger.Errorf("failed to setup propagator: %v", err)
+	}
+
+	// Initialize telemetry only if enabled in config. Keep provider for shutdown.
+	var tp *telemetry.TracerProvider
+	if cfg != nil && cfg.OTel.Enabled {
+		tp, err = telemetry.Init(context.Background(), cfg)
+		if err != nil {
+			logger.Errorf("failed to initialize telemetry: %v", err)
+			// continue without telemetry
+			tp = nil
+		}
+	}
+	if tp != nil {
+		defer func() {
+			_ = tp.Shutdown(context.Background())
+		}()
+	}
 
 	// Test mode shortcut: when running tests we may not want to start servers.
 	// Setting SWITCHLIST_TEST_MODE=true will initialize DB and exit quickly
 	// which allows tests to exercise main() without blocking.
 	if os.Getenv("SWITCHLIST_TEST_MODE") == "true" {
 		if err := db.InitDatabase(); err != nil {
-			log.Fatalf("Failed to initialize database: %v", err)
+			logger.Error("[main] Failed to initialize database in test mode: ", err)
+			os.Exit(1)
 		}
 		db.Close()
 		logger.Info("Exiting early due to SWITCHLIST_TEST_MODE")
@@ -50,14 +122,24 @@ func main() {
 
 	// Initialize database
 	if err := db.InitDatabase(); err != nil {
-		log.Fatalf("Failed to initialize database: %v", err)
+		logger.Error("[main] Failed to initialize database: ", err)
+		os.Exit(1)
 	}
 	defer db.Close()
 
 	logger.Info("Database initialized successfully")
 
-	// Start HTTP API server in a goroutine
-	go startAPIServer()
+	// Allow config to override default port
+	if appConfig != nil && appConfig.Server.Port != 0 {
+		port = appConfig.Server.Port
+	}
+
+	// Start HTTP API server if explicitly enabled via CLI flag (or implied by --webui)
+	if enableAPI {
+		go startAPIServer()
+	} else {
+		logger.Debug("REST API disabled by default; use --api to enable")
+	}
 
 	// Start Fyne GUI (blocks until window is closed)
 	startFyneUI()
@@ -69,27 +151,123 @@ func main() {
 // startAPIServer runs the REST API on port 7713
 func startAPIServer() {
 	// Setup HTTP API routes
-	http.HandleFunc("/api/layouts", handleGetLayouts)
-	http.HandleFunc("/api/layouts/create", handleCreateLayout)
-	http.HandleFunc("/api/trains", handleGetTrains)
-	http.HandleFunc("/api/trains/create", handleCreateTrain)
-	http.HandleFunc("/api/cars", handleGetCars)
-	http.HandleFunc("/api/cars/create", handleCreateCar)
-	http.HandleFunc("/api/industries", handleGetIndustries)
-	http.HandleFunc("/api/assign-cars", handleAssignCars)
-	http.HandleFunc("/api/generate-switch-list", handleGenerateSwitchList-NG)
-	http.HandleFunc("/api/assignment/assign-to-trains", handleAssignToTrains)
-	http.HandleFunc("/api/assignment/generate-cargos", handleGenerateCargos)
-	http.HandleFunc("/api/assignment/validate-layout", handleValidateLayout)
-	http.HandleFunc("/api/export/layout", handleExportLayout)
-	http.HandleFunc("/api/import/layout", handleImportLayout)
-	http.HandleFunc("/api/export/stats", handleExportStats)
-	http.HandleFunc("/health", handleHealth)
+	// Provide a simple API root and a minimal OpenAPI JSON for basic browsing/Swagger UI.
+	http.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{
+  "message": "SwitchList-NG API",
+  "swagger": "/api/swagger.json",
+  "endpoints": [
+	{"path": "/api/layouts", "method": "GET"},
+	{"path": "/api/layouts/create", "method": "POST"},
+	{"path": "/api/trains", "method": "GET"},
+	{"path": "/api/trains/create", "method": "POST"},
+	{"path": "/api/cars", "method": "GET"},
+	{"path": "/api/cars/create", "method": "POST"}
+  ]
+}`))
+	})
 
-	// Serve React frontend from ./dist directory if it exists
-	// This allows access to the web UI from http://localhost:7713
-	logger.Info("Attempting to serve React frontend from ./dist")
-	http.Handle("/", http.FileServer(http.Dir("./dist")))
+	http.HandleFunc("/api/swagger.json", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		// Minimal OpenAPI 3.0 JSON describing a subset of the API for browser discovery
+		w.Write([]byte(`{"openapi":"3.0.0","info":{"title":"SwitchList-NG API","version":"1.0.0"},"paths":{
+  "/api/layouts":{"get":{"summary":"List layouts","responses":{"200":{"description":"OK"}}}},
+  "/api/layouts/create":{"post":{"summary":"Create layout","responses":{"201":{"description":"Created"}}}},
+  "/api/trains":{"get":{"summary":"List trains","parameters":[{"name":"layout_id","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"OK"}}}},
+  "/api/trains/create":{"post":{"summary":"Create train","responses":{"201":{"description":"Created"}}}},
+  "/api/cars":{"get":{"summary":"List cars","parameters":[{"name":"layout_id","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"OK"}}}},
+  "/api/cars/create":{"post":{"summary":"Create car","responses":{"201":{"description":"Created"}}}}
+}}`))
+	})
+
+	// Instrumented handlers (wrap with otelhttp to emit spans and propagate context)
+
+	if appConfig != nil && appConfig.Server.Metrics {
+		// Register domain metrics (assignment, export, import metrics)
+		metrics.Register()
+
+		// Expose Prometheus metrics endpoint with default instrumentation
+		// Note: We use promhttp.Handler() directly without custom label instrumentation
+		// to avoid label mismatch panics. Application-level metrics are registered via metrics.Register().
+		http.Handle("/metrics", otelhttp.NewHandler(promhttp.Handler(), "Metrics"))
+	}
+
+	// Helper to create a handler wrapped with otel for tracing propagation
+	var handler http.Handler
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetLayouts), "GetLayouts")
+	http.Handle("/api/layouts", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateLayout), "CreateLayout")
+	http.Handle("/api/layouts/create", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetTrains), "GetTrains")
+	http.Handle("/api/trains", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateTrain), "CreateTrain")
+	http.Handle("/api/trains/create", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetCars), "GetCars")
+	http.Handle("/api/cars", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleCreateCar), "CreateCar")
+	http.Handle("/api/cars/create", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGetIndustries), "GetIndustries")
+	http.Handle("/api/industries", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleAssignCars), "AssignCars")
+	http.Handle("/api/assign-cars", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGenerateSwitchListNG), "GenerateSwitchList")
+	http.Handle("/api/generate-switch-list", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleAssignToTrains), "AssignToTrains")
+	http.Handle("/api/assignment/assign-to-trains", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleGenerateCargos), "GenerateCargos")
+	http.Handle("/api/assignment/generate-cargos", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleValidateLayout), "ValidateLayout")
+	http.Handle("/api/assignment/validate-layout", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleExportLayout), "ExportLayout")
+	http.Handle("/api/export/layout", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleImportLayout), "ImportLayout")
+	http.Handle("/api/import/layout", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleExportStats), "ExportStats")
+	http.Handle("/api/export/stats", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleHealth), "Health")
+	http.Handle("/health", handler)
+
+	handler = otelhttp.NewHandler(http.HandlerFunc(handleReadiness), "Readiness")
+	http.Handle("/readiness", handler)
+
+	// Serve React frontend from ./frontend_dist (preferred) or ./dist fallback, unless disabled
+	if !enableWebUI {
+		logger.Info("Web UI disabled (default); set --webui to enable and serve frontend")
+	} else {
+		logger.Info("Attempting to serve React frontend from ./frontend_dist or ./dist")
+		if _, err := os.Stat("./frontend_dist"); err == nil {
+			logger.Info("Serving frontend from ./frontend_dist")
+			http.Handle("/", http.FileServer(http.Dir("./frontend_dist")))
+		} else {
+			logger.Info("Serving frontend from ./dist (fallback)")
+			http.Handle("/", http.FileServer(http.Dir("./dist")))
+		}
+	}
 
 	// Start server on all interfaces
 	addr := fmt.Sprintf("0.0.0.0:%d", port)
@@ -363,7 +541,7 @@ func handleAssignCars(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func handleGenerateSwitchList-NG(w http.ResponseWriter, r *http.Request) {
+func handleGenerateSwitchListNG(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -415,9 +593,29 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Log health check with trace context for observability
+	traceCtx := logger.WithTrace(r.Context())
+	if traceCtx != "" {
+		logger.Info("Health check - " + traceCtx)
+	} else {
+		logger.Info("Health check")
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "healthy",
+	})
+}
+
+// Readiness handler for production readiness checks
+func handleReadiness(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"status": "ready",
 	})
 }
 
@@ -459,8 +657,9 @@ func handleAssignToTrains(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := assignmentService.AssignCarsToTrains(req.LayoutID, req.RespectSidingLengths, req.AssignDoors)
+	result, err := assignmentService.AssignCarsToTrainsWithCtx(r.Context(), req.LayoutID, req.RespectSidingLengths, req.AssignDoors)
 	if err != nil {
+		logger.Errorf("%s Error assigning cars: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error assigning cars: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -485,8 +684,9 @@ func handleGenerateCargos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := assignmentService.GenerateCargos(req.LayoutID, req.LoadsToAdd)
+	result, err := assignmentService.GenerateCargosWithCtx(r.Context(), req.LayoutID, req.LoadsToAdd)
 	if err != nil {
+		logger.Errorf("%s Error generating cargos: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error generating cargos: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -519,7 +719,7 @@ func handleValidateLayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := assignmentService.ValidateLayout(layoutID)
+	result, err := assignmentService.ValidateLayoutWithCtx(r.Context(), layoutID)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Error validating layout: %v", err), http.StatusInternalServerError)
 		return
@@ -594,8 +794,9 @@ func handleExportLayout(w http.ResponseWriter, r *http.Request) {
 		Notes:             req.Notes,
 	}
 
-	data, err := exporter.ExportLayout(opts)
+	data, err := exporter.ExportLayoutWithCtx(r.Context(), opts)
 	if err != nil {
+		logger.Errorf("%s Error exporting layout: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error exporting layout: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -639,8 +840,9 @@ func handleImportLayout(w http.ResponseWriter, r *http.Request) {
 	importer := services.NewImporter()
 
 	// Parse export data
-	export, err := importer.ParseExportData(req.Data)
+	export, err := importer.ParseExportDataWithCtx(r.Context(), req.Data)
 	if err != nil {
+		logger.Errorf("%s Error parsing export data: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error parsing export data: %v", err), http.StatusBadRequest)
 		return
 	}
@@ -671,7 +873,10 @@ func handleImportLayout(w http.ResponseWriter, r *http.Request) {
 		ValidateIntegrity:  req.ValidateIntegrity,
 	}
 
-	result := importer.ImportLayout(export, opts)
+	result := importer.ImportLayoutWithCtx(r.Context(), export, opts)
+	if !result.Success {
+		logger.Infof("%s Import completed with failures: %v", logger.WithTrace(r.Context()), result)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	if result.Success {
@@ -719,8 +924,9 @@ func handleExportStats(w http.ResponseWriter, r *http.Request) {
 		Compress:          req.Compress,
 	}
 
-	stats, err := exporter.GetExportStatistics(opts)
+	stats, err := exporter.GetExportStatisticsWithCtx(r.Context(), opts)
 	if err != nil {
+		logger.Errorf("%s Error getting export statistics: %v", logger.WithTrace(r.Context()), err)
 		http.Error(w, fmt.Sprintf("Error getting export statistics: %v", err), http.StatusInternalServerError)
 		return
 	}

@@ -1,0 +1,428 @@
+---
+name: Build Artifacts
+
+on:
+  pull_request:
+    # Run CI for pull requests targeting `master` (once per PR push)
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Which release mode to run: snapshot, release-test, release, alpha, beta'
+        required: false
+        default: 'snapshot'
+  push:
+    # Only trigger on tag pushes (releases)
+    tags: ['v*']
+concurrency:
+  group: build-artifacts-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+
+jobs:
+  prepare-ui:
+    name: Prepare UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install UI dependencies and build
+        run: |
+          cd ui
+          npm ci
+          npm run build
+
+      - name: Copy UI build to frontend_dist
+        run: |
+          if [ -d ui/dist ]; then mkdir -p frontend_dist && cp -r ui/dist/* frontend_dist/; fi
+
+      - name: Upload frontend_dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+  build-linux:
+    name: Build Linux artifacts
+    needs: prepare-ui
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install system dependencies for GUI builds (Linux)
+        if: ${{ always() }}
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev
+
+      - name: Run GoReleaser (Linux) using action
+        uses: goreleaser/goreleaser-action@v1
+        with:
+          args: >
+            ${{ startsWith(github.ref, 'refs/tags/v') &&
+            'release --clean --config .goreleaser.linux.yaml' ||
+            'release --snapshot --clean --config .goreleaser.linux.yaml' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist/
+
+  build-macos:
+    name: Build macOS artifacts
+    needs: prepare-ui
+    runs-on: macos-latest
+    steps:
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install GoReleaser and run (macOS)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOBIN: ${{ github.workspace }}/.goreleaser/bin
+        run: |
+          set -eux
+          mkdir -p "$GOBIN"
+          GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@v2.13.1
+          export PATH="$GOBIN:$PATH"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            goreleaser release --clean --config .goreleaser.mac.yaml
+          else
+            goreleaser release --snapshot --clean --config .goreleaser.mac.yaml
+          fi
+
+  build-windows:
+    name: Build Windows artifacts
+    needs: prepare-ui
+    runs-on: windows-latest
+    steps:
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Run GoReleaser (Windows) using action
+        uses: goreleaser/goreleaser-action@v1
+        with:
+          args: >
+            ${{ startsWith(github.ref, 'refs/tags/v') &&
+            'release --clean --config .goreleaser.windows.yaml' ||
+            'release --snapshot --clean --config .goreleaser.windows.yaml' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
+  release_control:
+    name: Release Control
+    needs: prepare-ui
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25.4'
+
+      - name: Tidy Go modules
+        run: go mod tidy
+
+      - name: Install GoReleaser
+        run: |
+          mkdir -p $GITHUB_WORKSPACE/.goreleaser/bin
+          GOBIN=$GITHUB_WORKSPACE/.goreleaser/bin go install github.com/goreleaser/goreleaser/v2@latest
+
+      - name: Prepare goreleaser config and run
+        env:
+          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          MODE="${{ github.event.inputs.mode || 'snapshot' }}"
+          echo "Selected mode: $$MODE"
+
+          # Default config path
+          CFG=.goreleaser.yaml
+
+          case "$$MODE" in
+            release-test)
+              echo "Running release-test: build artifacts but do not publish"
+              goreleaser release --clean --skip-publish --config $$CFG
+              ;;
+            release)
+              echo "Running full release (publish)"
+              goreleaser release --clean --config $$CFG
+              ;;
+            alpha)
+              echo "Running alpha release (draft + prerelease)"
+              TMPCFG=$$(mktemp .goreleaser.alpha.XXXX.yaml)
+              # Set prerelease and draft flags in a temp config
+              awk ' { print } ' $$CFG > $$TMPCFG
+              # Force draft: true and prerelease: true under 'release:' section
+              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: true\n  prerelease: true\n/ if $.==1' $$TMPCFG > $$TMPCFG.tmp || true
+              mv $$TMPCFG.tmp $$TMPCFG || true
+              goreleaser release --clean --config $$TMPCFG
+              rm -f $$TMPCFG
+              ;;
+            beta)
+              echo "Running beta release (prerelease=true, draft=false)"
+              TMPCFG=$$(mktemp .goreleaser.beta.XXXX.yaml)
+              awk ' { print } ' $$CFG > $$TMPCFG
+              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: false\n  prerelease: true\n/ if $.==1' $$TMPCFG > $$TMPCFG.tmp || true
+              mv $$TMPCFG.tmp $$TMPCFG || true
+              goreleaser release --clean --config $$TMPCFG
+              rm -f $$TMPCFG
+              ;;
+            *)
+              echo "Default: running snapshot"
+              goreleaser release --snapshot --clean --config $$CFG
+              ;;
+            esac
+
+  smoke:
+    name: Smoke tests (local packaging)
+    needs: [build-linux]
+    runs-on: ubuntu-latest
+    if: ${{ needs.build-linux.result == 'success' }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download frontend_dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend_dist
+          path: frontend_dist
+
+      - name: Download dist artifacts from build
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist
+
+      - name: Set up Go 1.21
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Install Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Xvfb and system GUI deps
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev libglvnd-dev libegl1-mesa-dev libxcb1-dev \
+            libgl-dev xorg-dev libxcb-xinerama0-dev libxcb-glx0-dev
+          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/local/lib/pkgconfig" >> $GITHUB_ENV
+
+      - name: Install GoReleaser
+        run: |
+          GOBIN="$HOME/.local/bin"; mkdir -p "$GOBIN"
+          GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
+          echo "$GOBIN" >> $GITHUB_PATH
+
+      - name: Run package smoke against produced artifacts under Xvfb
+        run: |
+          xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' bash scripts/ci_package_smoke.sh
+
+  ci-smoke:
+    name: CI Smoke Test
+    runs-on: ubuntu-latest
+    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install system GUI deps for CI smoke
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y pkg-config libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev mesa-common-dev libasound2-dev \
+            libdbus-1-dev libxkbcommon-dev libxxf86vm-dev libglvnd-dev libegl1-mesa-dev libxcb1-dev \
+            libxcb-xinerama0-dev libxcb-glx0-dev xorg-dev libgl-dev
+          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/local/lib/pkgconfig" >> $GITHUB_ENV
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.4'
+      - name: Install dependencies
+        run: go mod tidy
+      - name: Build
+        run: go build ./...
+      - name: Run tests
+        run: LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 go test ./... -v
+      - name: Check code formatting
+        run: go fmt ./...
+      - name: Lint
+        run: go vet ./...
+
+  tracing-smoke:
+    name: Tracing Smoke
+    needs: [build-linux]
+    runs-on: ubuntu-latest
+    if: ${{ (github.ref == 'refs/heads/master' || github.event_name == 'pull_request') && needs.build-linux.result == 'success' }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install Go modules
+        run: go mod download
+
+      - name: Make smoke script executable
+        run: chmod +x ci/tracing-smoke.sh
+
+      - name: Download dist artifacts from build
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist
+
+      - name: Run tracing smoke test
+        run: ./ci/tracing-smoke.sh
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.25'
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v5
+        with:
+          distribution: goreleaser
+          version: latest
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: release-artifacts
+          path: dist/
+
+  publish-aur:
+    name: Publish to AUR
+    runs-on: ubuntu-latest
+    needs: release
+    if: ${{ success() }}
+    steps:
+      - name: Publish AUR package
+        uses: KSXGitHub/github-action-push-aur@master
+        with:
+          pkgname: switchlist-bin
+          pkgbuild: ./PKGBUILD
+          commit_username: ${{ secrets.AUR_USER }}
+          commit_email: ${{ secrets.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_KEY }}
+          force_push: 'true'

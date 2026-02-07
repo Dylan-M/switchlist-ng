@@ -1,0 +1,106 @@
+version: 2
+project_name: switchlist-ng
+
+before:
+  hooks:
+    - bash -lc 'cd ui && npm install && npm run build'
+    - bash -c 'if [ -d ui/dist ]; then mkdir -p frontend_dist && cp -r ui/dist/* frontend_dist/; fi'
+    - go mod tidy
+
+builds:
+  - id: linux-amd64
+    main: .
+    dir: .
+    binary: switchlist-ng_linux_amd64
+    goos:
+      - linux
+    goarch:
+      - amd64
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.Commit={{.Commit}} -X main.Date={{.Date}}
+
+archives:
+  - name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ if eq .Arch \"amd64\" }}x86_64{{ else }}{{ .Arch }}{{ end }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - docs/**/*
+    wrap_in_directory: false
+
+nfpms:
+  - package_name: switchlist-ng
+    homepage: https://github.com/Dylan-M/switchlist
+    maintainer: Dylan Myers <ralgith@gmail.com>
+    description: Cross-platform model railroad switching list generator with native UI and web interface
+    license: BSD-2-Clause
+    formats:
+      - deb
+      - rpm
+      - apk
+    # Top-level list intentionally empty; provide format-specific lists
+    dependencies: []
+    bindir: /usr/bin
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/switchlist/LICENSE
+      - src: README.md
+        dst: /usr/share/doc/switchlist/README.md
+      - src: docs
+        dst: /usr/share/doc/switchlist/docs
+    deb: {}
+    rpm: {}
+    apk: {}
+    overrides:
+      deb:
+        dependencies:
+          - libx11-6
+          - libgl1
+          - libxrandr2
+          - libxxf86vm1
+          - libxi6
+          - libxcursor1
+          - libxinerama1
+          - libxext6
+          - libxrender1
+          - libxfixes3
+          - libxau6
+      rpm:
+        dependencies:
+          - libX11
+          - mesa-libGL
+          - libXrandr
+          - libXxf86vm
+          - libXi
+          - libXcursor
+          - libXinerama
+          - libXext
+          - libXrender
+          - libXfixes
+          - libXau
+      apk:
+        dependencies:
+          - libx11
+          - mesa-gl
+          - libxrandr
+          - libxxf86vm
+          - libxi
+          - libxcursor
+          - libxinerama
+          - libxext
+          - libxrender
+          - libxfixes
+          - libxau
+
+checksum:
+  name_template: 'checksums.txt'
+  algorithm: sha256
+
+release:
+  github:
+    owner: Dylan-M
+    name: switchlist

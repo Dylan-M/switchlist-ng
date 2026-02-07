@@ -2,16 +2,19 @@ package db
 
 import (
 	"database/sql"
+	"embed"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
 	"github.com/Dylan-M/switchlist-ng/internal/models"
 	_ "modernc.org/sqlite"
 )
+
+//go:embed schema.sql
+var schemaFS embed.FS
 
 var DB *sql.DB
 var (
@@ -38,21 +41,28 @@ func InitDatabase() error {
 		return fmt.Errorf("failed to ping database: %w", err)
 	}
 
+	// Configure SQLite pragmas to reduce lock contention in CI/tests
+	pragmas := []string{
+		"PRAGMA busy_timeout = 30000",      // 30 seconds timeout for locked database
+		"PRAGMA journal_mode = WAL",        // Write-ahead logging for better concurrency
+		"PRAGMA synchronous = NORMAL",      // Reduce sync overhead, safer than OFF with WAL
+	}
+	for _, pragma := range pragmas {
+		if _, err := db.Exec(pragma); err != nil {
+			return fmt.Errorf("failed to execute %s: %w", pragma, err)
+		}
+	}
+	// Set connection pool to match expected concurrent connections
+	db.SetMaxOpenConns(25)
+
 	DB = db
 
-	// Run schema - get path relative to this file
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		return fmt.Errorf("failed to determine current file location")
-	}
-	schemaPath := filepath.Join(filepath.Dir(filename), "schema.sql")
-
-	schema, err := os.ReadFile(schemaPath)
+	// Use embedded schema.sql so builds with -trimpath still work
+	schemaBytes, err := schemaFS.ReadFile("schema.sql")
 	if err != nil {
-		return fmt.Errorf("failed to read schema: %w", err)
+		return fmt.Errorf("failed to read embedded schema: %w", err)
 	}
-
-	if _, err := db.Exec(string(schema)); err != nil {
+	if _, err := db.Exec(string(schemaBytes)); err != nil {
 		return fmt.Errorf("failed to execute schema: %w", err)
 	}
 

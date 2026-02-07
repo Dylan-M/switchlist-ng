@@ -39,5 +39,5 @@ export interface IPCCommand {
   createCar(layoutId: string, reportingMark: string, carNumber: string, carType: string): Promise<Car>;
   getIndustries(layoutId: string): Promise<Industry[]>;
   assignCarsToTrain(trainId: string, carIds: string[]): Promise<string>;
-  generateSwitchList-NG(trainId: string): Promise<Uint8Array>;
+  generateSwitchListNG(trainId: string): Promise<Uint8Array>;
 }

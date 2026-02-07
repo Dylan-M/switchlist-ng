@@ -26,13 +26,13 @@ func setupLocalDB(t *testing.T) {
 	t.Cleanup(func() { db.Close(); os.Remove(filepath.Join(tmpDir, ".switchlist-ng", "switchlist-ng.db")) })
 }
 
-func TestHandleGenerateSwitchList-NG_Main_NotImplemented(t *testing.T) {
+func TestHandleGenerateSwitchListNG_Main_NotImplemented(t *testing.T) {
 	setupLocalDB(t)
 
 	body, _ := json.Marshal(map[string]string{"train_id": "nope"})
 	req := httptest.NewRequest("POST", "/api/generate-switch-list", bytes.NewReader(body))
 	rr := httptest.NewRecorder()
-	http.HandlerFunc(handleGenerateSwitchList-NG).ServeHTTP(rr, req)
+	http.HandlerFunc(handleGenerateSwitchListNG).ServeHTTP(rr, req)
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500 Internal Server Error, got %d", rr.Code)
 	}

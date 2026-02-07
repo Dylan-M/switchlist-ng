@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -22,6 +23,16 @@ func startFyneUI() {
 	// Skip GUI display during tests
 	if flag.Lookup("test.v") != nil {
 		logger.Info("Skipping Fyne UI in test mode")
+		return
+	}
+
+	// Skip GUI if no display is available (e.g., in CI environments)
+	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		logger.Info("Skipping Fyne UI: no display server available (DISPLAY and WAYLAND_DISPLAY not set)")
+		// Keep process alive if API or WebUI server is running
+		if flag.Lookup("api") != nil || flag.Lookup("webui") != nil {
+			select {}
+		}
 		return
 	}
 

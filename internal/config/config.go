@@ -8,9 +8,11 @@ import (
 )
 
 type LoggingConfig struct {
-	Level string `yaml:"level"`
-	File  string `yaml:"file"`
-	JSON  bool   `yaml:"json"`
+	Level              string `yaml:"level"`
+	File               string `yaml:"file"`
+	JSON               bool   `yaml:"json"`
+	MaxBackups         int    `yaml:"max_backups"`  // number of old log files to keep (default 9)
+	MaxAgeDays         int    `yaml:"max_age_days"` // max age in days before rotation (0 = disable)
 }
 
 type OTelConfig struct {
@@ -38,7 +40,7 @@ func Load(path string) (*Config, error) {
 		path = "./config.yml"
 	}
 	cfg := &Config{
-		Logging: LoggingConfig{Level: "info", JSON: false},
+		Logging: LoggingConfig{Level: "info", JSON: false, MaxBackups: 9, MaxAgeDays: 0},
 		OTel:    OTelConfig{Enabled: false, OTLPAddress: ""},
 		Server:  ServerConfig{Port: 7713, Metrics: false},
 	}

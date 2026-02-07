@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	cfgpkg "github.com/Dylan-M/switchlist-ng/internal/config"
 	"go.opentelemetry.io/otel/trace"
@@ -35,6 +38,10 @@ var (
 	currentLevel LogLevel = LevelInfo
 	// enableSemanticConventions controls whether to include trace context in logs
 	enableSemanticConventions bool = true
+	// logFilePath stores the path for log rotation purposes
+	logFilePath string
+	// maxBackups controls how many old log files to keep (9 means 9 old + 1 current = 10 total)
+	maxBackups int = 9
 )
 
 // parseLevel converts a string log level to LogLevel
@@ -58,6 +65,73 @@ func shouldLog(level LogLevel) bool {
 	return level >= currentLevel
 }
 
+// rotateLogFile rotates the current log file by renaming it with ISO8601 timestamp,
+// then opens a fresh log file. Deletes old backups exceeding maxBackups.
+func rotateLogFile(filePath string) error {
+	if filePath == "" || !fileExists(filePath) {
+		return nil
+	}
+
+	dir := filepath.Dir(filePath)
+	base := filepath.Base(filePath)
+	ext := filepath.Ext(base)
+	nameWithoutExt := strings.TrimSuffix(base, ext)
+
+	// Rename current log file with ISO8601 timestamp
+	timestamp := time.Now().UTC().Format("2006-01-02T15-04-05Z")
+	rotatedName := filepath.Join(dir, fmt.Sprintf("%s_%s%s", nameWithoutExt, timestamp, ext))
+
+	if err := os.Rename(filePath, rotatedName); err != nil {
+		return fmt.Errorf("failed to rotate log file: %w", err)
+	}
+
+	// Clean up old backup files exceeding maxBackups
+	if err := cleanupOldLogs(dir, nameWithoutExt, ext); err != nil {
+		return fmt.Errorf("failed to cleanup old logs: %w", err)
+	}
+
+	return nil
+}
+
+// fileExists returns true if file exists
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// cleanupOldLogs removes log files exceeding maxBackups retention count
+func cleanupOldLogs(dir, baseName, ext string) error {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+
+	var rotatedFiles []os.DirEntry
+	pattern := fmt.Sprintf("%s_", baseName)
+
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), pattern) && strings.HasSuffix(f.Name(), ext) {
+			rotatedFiles = append(rotatedFiles, f)
+		}
+	}
+
+	// If we have more than maxBackups, remove oldest ones
+	if len(rotatedFiles) > maxBackups {
+		sort.Slice(rotatedFiles, func(i, j int) bool {
+			return rotatedFiles[i].Name() > rotatedFiles[j].Name()
+		})
+
+		for i := maxBackups; i < len(rotatedFiles); i++ {
+			oldPath := filepath.Join(dir, rotatedFiles[i].Name())
+			if err := os.Remove(oldPath); err != nil {
+				return fmt.Errorf("failed to remove old log file %s: %w", oldPath, err)
+			}
+		}
+	}
+
+	return nil
+}
+
 // Init initializes simple stdlib loggers according to the provided config.
 func Init(cfg *cfgpkg.Config) error {
 	mu.Lock()
@@ -75,15 +149,26 @@ func Init(cfg *cfgpkg.Config) error {
 	if cfg.Logging.Level != "" {
 		currentLevel = parseLevel(cfg.Logging.Level)
 	}
+	// Set max backups for log rotation (default 9)
+	if cfg.Logging.MaxBackups > 0 {
+		maxBackups = cfg.Logging.MaxBackups
+	}
+
 	InfoLog = log.New(os.Stdout, "[INFO] ", log.LstdFlags)
 	ErrorLog = log.New(os.Stderr, "[ERROR] ", log.LstdFlags)
 	DebugLog = log.New(os.Stdout, "[DEBUG] ", log.LstdFlags)
 	if cfg.Logging.File != "" {
+		// Always rotate log file on startup (ISO8601 timestamp ensures unique names)
+		if err := rotateLogFile(cfg.Logging.File); err != nil {
+			return fmt.Errorf("log rotation failed: %w", err)
+		}
+
 		f, err := os.OpenFile(cfg.Logging.File, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 		if err != nil {
 			return err
 		}
 		fileHandle = f
+		logFilePath = cfg.Logging.File
 	}
 	return nil
 }

@@ -179,6 +179,9 @@ jobs:
     needs: prepare-ui
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -386,6 +389,9 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       contents: write
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -443,6 +449,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: release
     if: ${{ success() }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Publish AUR package
         uses: KSXGitHub/github-action-push-aur@master

@@ -1,0 +1,59 @@
+# SwitchList Configuration File
+# This file defines logging, observability, and secret handling for SwitchList.
+# 
+# For secrets (passwords, API keys, etc.), use either:
+# 1. Environment Variables: env_var: MY_VAR_NAME (resolved at runtime)
+# 2. File Paths: file_path: /run/secrets/my-secret (resolved at runtime)
+#
+# Environment variables take precedence over file paths.
+# Never commit actual secret values to version control.
+
+# Logging Configuration
+logging:
+  # Log level: debug, info, warn, error
+  level: "info"
+  
+  # Log file path (empty to disable file logging)
+  # Leave empty for stdout only, or set to a file path like "./logs/switchlist.log"
+  file: ""
+  
+  # Whether to output logs as JSON (useful for structured logging/log aggregation)
+  json: false
+  
+  # Maximum number of old log files to keep (for rotation)
+  max_backups: 9
+  
+  # Maximum age in days for rotated logs (0 = no age-based rotation)
+  max_age_days: 0
+
+# OpenTelemetry Configuration (Tracing & Observability)
+otel:
+  # Enable distributed tracing and observability
+  enabled: false
+  
+  # OTLP Exporter endpoint (e.g., "http://localhost:4317" for gRPC or "http://localhost:4318" for HTTP)
+  otlp_address: ""
+  
+  # Service name for tracing (appears in trace UI)
+  service_name: "switchlist"
+
+# Server Configuration
+server:
+  # HTTP server port
+  port: 7713
+  
+  # Enable /metrics endpoint for Prometheus
+  metrics: false
+
+# Secrets Configuration
+secrets:
+  database:
+    # SQLite database file path
+    file: "./switchlist.db"
+    
+    # Optional: database password (for future multi-database support)
+    # Commented out by default (SQLite doesn't require a password)
+    # To enable, provide either an environment variable or file path:
+    # password:
+    #   env_var: "DB_PASSWORD"           # Use environment variable DB_PASSWORD
+    #   file_path: "/run/secrets/db"     # Or read from file at this path

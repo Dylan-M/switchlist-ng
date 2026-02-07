@@ -182,7 +182,7 @@ signs:
 release:
   github:
     owner: Dylan-M
-    name: switchlist
+    name: switchlist-ng
   draft: false
   prerelease: auto
   name_template: 'SwitchList-NG {{.Version}}'

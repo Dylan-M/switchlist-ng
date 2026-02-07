@@ -50,7 +50,7 @@ archives:
 release:
   github:
     owner: Dylan-M
-    name: switchlist
+    name: switchlist-ng
 
 # No native Linux package output on macOS config. Keep explicit empty `nfpms`
 # so tooling and review can detect that packaging is intentionally omitted.

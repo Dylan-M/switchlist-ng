@@ -103,4 +103,4 @@ checksum:
 release:
   github:
     owner: Dylan-M
-    name: switchlist
+    name: switchlist-ng

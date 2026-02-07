@@ -44,7 +44,7 @@ trap 'kill "$PID" >/dev/null 2>&1 || true' EXIT
 
 echo "Waiting for server to become ready..."
 for i in $(seq 1 30); do
-  if curl -sSf http://localhost:7713/api/health >/dev/null 2>&1; then
+  if curl -sSf http://localhost:7713/health >/dev/null 2>&1; then
     echo "Server ready"
     break
   fi

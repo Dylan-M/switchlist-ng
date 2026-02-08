@@ -29,29 +29,26 @@ SwitchList-NG is a train layout management and operations application built with
 ## Testing
 - Go: Write unit tests alongside implementation code (`*_test.go`)
 - React: Use Vitest and Playwright for testing
-- Tests should be comprehensive and maintainable
+- Run `make test` before committing code changes to verify both Go and frontend tests pass
+- Tests should be comprehensive, maintainable, and not rely on external services
 
 ## Git Practices
-- Use conventional commit messages: `type: description`
-- Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`
-- Keep commits atomic and logical
-- Reference issues when applicable
-- Never use `git add -A` or `git add .` unless specifically instructed to do so
-- Never attempt to commit files when they, or their parent, are listed in .gitignore
-- Always review `git status` and `git diff` before committing to ensure only intended changes are included
-- Use `git add <specific-file>` to stage only the files you intend to commit, rather than staging all changes at once
-- Avoid committing generated files or build artifacts
-- If you need to update .gitignore, do so in a separate commit with a clear message explaining the change
-- Always ensure that your commits do not include unintended files, especially those that are meant to be ignored by Git, to maintain a clean and manageable commit history
-- If you accidentally stage files that should be ignored, use `git reset <file>` to unstage them before committing
-- Prior to committing changes to go or ui files, `gofmt` and `eslint --fix` should be run to ensure code style consistency, but these should be done manually to allow for review of changes before they are staged and committed
-- Prior to committing changes to go or ui files, run `make test` to ensure all tests pass (both Go and frontend), to maintain code quality and prevent breaking changes from being committed
+- Use conventional commit messages: `type: description` (types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`)
+- Commit messages should be short and concise; save implementation details for PR bodies
+- Keep commits atomic and logical; reference issues when applicable
+- Always review changes before committing: `git status` and `git diff` to ensure only intended files are staged
+- Stage specific files: `git add <file>` (never use `git add -A` or `git add .` unless explicitly instructed)
+- Respect .gitignore: never commit files listed in .gitignore or their parent directories
+- If you accidentally stage ignored files, unstage with `git reset <file>` before committing
+- Avoid committing generated files and build artifacts
+- Code style: run `gofmt` for Go files and `eslint --fix` for TypeScript/React files before staging
+- Testing: run `make test` and verify all tests pass before committing any code changes
 
 ## Before Generating Code
-- Check existing patterns in the codebase
-- Review related files for consistency
-- Ensure changes don't break tests
-- Consider cross-platform compatibility (Go runs on multiple OS)
+- Check existing patterns in the codebase for consistency
+- Review related files to understand context and conventions
+- Verify changes won't break tests: run `make test`
+- Consider cross-platform compatibility (Go runs on Linux, macOS, Windows)
 
 ## Documentation
 - Update relevant docs when changing behavior

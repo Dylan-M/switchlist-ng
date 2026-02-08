@@ -237,7 +237,17 @@ jobs:
           GOBIN=$GITHUB_WORKSPACE/.goreleaser/bin go install github.com/goreleaser/goreleaser/v2@latest
           export PATH=$GITHUB_WORKSPACE/.goreleaser/bin:$PATH
           set -eux
-          MODE="${{ github.event.inputs.mode || 'snapshot' }}"
+          
+          # Determine mode: from input if workflow_dispatch, else from tag name
+          if [ -n "${{ github.event.inputs.mode }}" ]; then
+            MODE="${{ github.event.inputs.mode }}"
+          elif [[ "$GITHUB_REF" =~ -alpha$ ]]; then
+            MODE="alpha"
+          elif [[ "$GITHUB_REF" =~ -beta$ ]]; then
+            MODE="beta"
+          else
+            MODE="release"
+          fi
           echo "Selected mode: $MODE"
 
           # Default config path

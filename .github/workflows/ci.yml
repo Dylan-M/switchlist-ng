@@ -233,9 +233,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p $GITHUB_WORKSPACE/.goreleaser/bin
-          GOBIN=$GITHUB_WORKSPACE/.goreleaser/bin go install github.com/goreleaser/goreleaser/v2@latest
-          export PATH=$GITHUB_WORKSPACE/.goreleaser/bin:$PATH
           set -eux
           
           # Determine mode: from input if workflow_dispatch, else from tag name
@@ -250,37 +247,25 @@ jobs:
           fi
           echo "Selected mode: $MODE"
 
-          # Default config path
-          CFG=.goreleaser.yaml
+          # Extract tag name for release creation
+          TAG_NAME="${GITHUB_REF#refs/tags/}"
 
           case "$MODE" in
             release-test)
-              echo "Running release-test: publish artifacts but do not update release"
-              goreleaser publish --skip-announce --config $CFG
+              echo "Running release-test: create draft release"
+              gh release create "$TAG_NAME" --draft --title "$TAG_NAME" dist/*
               ;;
             release)
-              echo "Running full release (publish)"
-              goreleaser publish --config $CFG
+              echo "Running full release"
+              gh release create "$TAG_NAME" --title "$TAG_NAME" dist/*
               ;;
             alpha)
               echo "Running alpha release (draft + prerelease)"
-              TMPCFG=$(mktemp .goreleaser.alpha.XXXX.yaml)
-              # Set prerelease and draft flags in a temp config
-              awk ' { print } ' $CFG > $TMPCFG
-              # Force draft: true and prerelease: true under 'release:' section
-              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: true\n  prerelease: true\n/ if $.==1' $TMPCFG > $TMPCFG.tmp || true
-              mv $TMPCFG.tmp $TMPCFG || true
-              goreleaser publish --config $TMPCFG
-              rm -f $TMPCFG
+              gh release create "$TAG_NAME" --draft --prerelease --title "$TAG_NAME (Alpha)" dist/*
               ;;
             beta)
-              echo "Running beta release (prerelease=true, draft=false)"
-              TMPCFG=$(mktemp .goreleaser.beta.XXXX.yaml)
-              awk ' { print } ' $CFG > $TMPCFG
-              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: false\n  prerelease: true\n/ if $.==1' $TMPCFG > $TMPCFG.tmp || true
-              mv $TMPCFG.tmp $TMPCFG || true
-              goreleaser publish --config $TMPCFG
-              rm -f $TMPCFG
+              echo "Running beta release (prerelease)"
+              gh release create "$TAG_NAME" --prerelease --title "$TAG_NAME (Beta)" dist/*
               ;;
             *)
               echo "Default: running snapshot (no publish)"

@@ -92,8 +92,8 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'build --clean --config .goreleaser.linux.yaml' ||
-            'build --snapshot --clean --config .goreleaser.linux.yaml' }}
+            'release --clean --skip publish --config .goreleaser.linux.yaml' ||
+            'release --snapshot --clean --config .goreleaser.linux.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -140,9 +140,9 @@ jobs:
           GOBIN="$GOBIN" go install github.com/goreleaser/goreleaser/v2@latest
           export PATH="$GOBIN:$PATH"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            goreleaser build --clean --config .goreleaser.mac.yaml
+            goreleaser release --clean --skip publish --config .goreleaser.mac.yaml
           else
-            goreleaser build --snapshot --clean --config .goreleaser.mac.yaml
+            goreleaser release --snapshot --clean --config .goreleaser.mac.yaml
           fi
 
   build-windows:
@@ -177,8 +177,8 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'build --clean --skip validate --config .goreleaser.windows.yaml' ||
-            'build --snapshot --clean --config .goreleaser.windows.yaml' }}
+            'release --clean --skip validate --skip publish --config .goreleaser.windows.yaml' ||
+            'release --snapshot --clean --config .goreleaser.windows.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -251,11 +251,15 @@ jobs:
           TAG_NAME="${GITHUB_REF#refs/tags/}"
           
           # Find all release files (binaries, archives, checksums, etc.)
-          # Exclude directories and metadata files
+          # Exclude directories and metadata files (artifacts.json, config.yaml, metadata.json, sha256sum files)
           RELEASE_FILES=()
           for file in dist/*; do
             if [ -f "$file" ]; then
-              RELEASE_FILES+=("$file")
+              basename=$(basename "$file")
+              # Skip metadata and config files
+              if [[ "$basename" != "artifacts.json" && "$basename" != "config.yaml" && "$basename" != "metadata.json" ]]; then
+                RELEASE_FILES+=("$file")
+              fi
             fi
           done
 

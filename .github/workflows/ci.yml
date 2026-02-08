@@ -100,7 +100,7 @@ jobs:
       - name: Upload dist artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: release-dist-${{ github.run_id }}
+          name: release-dist-linux-${{ github.run_id }}
           path: dist/
 
   build-macos:
@@ -145,6 +145,12 @@ jobs:
             goreleaser release --snapshot --clean --config .goreleaser.mac.yaml
           fi
 
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist-macos-${{ github.run_id }}
+          path: dist/
+
   build-windows:
     name: Build Windows artifacts
     needs: prepare-ui
@@ -182,6 +188,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist-windows-${{ github.run_id }}
+          path: dist/
+
 
   release_control:
     name: Release Control
@@ -201,19 +213,19 @@ jobs:
       - name: Download Linux artifacts
         uses: actions/download-artifact@v4
         with:
-          name: release-dist-${{ github.run_id }}
+          name: release-dist-linux-${{ github.run_id }}
           path: dist-linux
 
       - name: Download macOS artifacts
         uses: actions/download-artifact@v4
         with:
-          name: release-dist-${{ github.run_id }}
+          name: release-dist-macos-${{ github.run_id }}
           path: dist-macos
 
       - name: Download Windows artifacts
         uses: actions/download-artifact@v4
         with:
-          name: release-dist-${{ github.run_id }}
+          name: release-dist-windows-${{ github.run_id }}
           path: dist-windows
 
       - name: Consolidate artifacts
@@ -308,7 +320,7 @@ jobs:
       - name: Download dist artifacts from build
         uses: actions/download-artifact@v4
         with:
-          name: release-dist-${{ github.run_id }}
+          name: release-dist-linux-${{ github.run_id }}
           path: dist
 
       - name: Set up Go 1.25
@@ -408,7 +420,7 @@ jobs:
       - name: Download dist artifacts from build
         uses: actions/download-artifact@v4
         with:
-          name: release-dist-${{ github.run_id }}
+          name: release-dist-linux-${{ github.run_id }}
           path: dist
 
       - name: Run tracing smoke test

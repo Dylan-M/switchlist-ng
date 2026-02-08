@@ -10,7 +10,20 @@ ROOT_DIR=$(pwd)
 DIST_DIR="$ROOT_DIR/dist"
 
 echo "Looking for linux artifact in $DIST_DIR"
-ARTIFACT=$(find "$DIST_DIR" -type f \( -name "*linux*" -o -name "*switchlist-ng*" \) -print -quit || true)
+
+# Prefer .tar.gz, then .deb, then .rpm, then fallback to first match
+ARTIFACT=""
+if [ -f "$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.tar.gz" -print -quit 2>/dev/null)" ]; then
+  ARTIFACT=$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.tar.gz" -print -quit)
+elif [ -f "$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.tgz" -print -quit 2>/dev/null)" ]; then
+  ARTIFACT=$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.tgz" -print -quit)
+elif [ -f "$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.deb" -print -quit 2>/dev/null)" ]; then
+  ARTIFACT=$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.deb" -print -quit)
+elif [ -f "$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.rpm" -print -quit 2>/dev/null)" ]; then
+  ARTIFACT=$(find "$DIST_DIR" -maxdepth 1 -type f -name "*.rpm" -print -quit)
+else
+  ARTIFACT=$(find "$DIST_DIR" -type f \( -name "*linux*" -o -name "*switchlist-ng*" \) -print -quit || true)
+fi
 
 if [ -z "$ARTIFACT" ]; then
   echo "No linux package artifact found in $DIST_DIR" >&2

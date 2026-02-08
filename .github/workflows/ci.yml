@@ -177,7 +177,7 @@ jobs:
         with:
           args: >
             ${{ startsWith(github.ref, 'refs/tags/v') &&
-            'build --clean --config .goreleaser.windows.yaml' ||
+            'build --clean --skip validate --config .goreleaser.windows.yaml' ||
             'build --snapshot --clean --config .goreleaser.windows.yaml' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

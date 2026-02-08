@@ -188,6 +188,8 @@ jobs:
     needs: [prepare-ui, build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
     env:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
@@ -196,32 +198,43 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Download frontend_dist
+      - name: Download Linux artifacts
         uses: actions/download-artifact@v4
         with:
-          name: frontend_dist
-          path: frontend_dist
+          name: release-dist-${{ github.run_id }}
+          path: dist-linux
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist-macos
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-${{ github.run_id }}
+          path: dist-windows
+
+      - name: Consolidate artifacts
+        run: |
+          mkdir -p dist
+          [ -d dist-linux ] && cp -r dist-linux/* dist/ || true
+          [ -d dist-macos ] && cp -r dist-macos/* dist/ || true
+          [ -d dist-windows ] && cp -r dist-windows/* dist/ || true
+          ls -la dist/
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version: '1.25.4'
 
-      - name: Download dependencies
-        run: go mod download
-
-      - name: Tidy Go modules
-        run: go mod tidy
-
-      - name: Install GoReleaser
-        run: |
-          mkdir -p $GITHUB_WORKSPACE/.goreleaser/bin
-          GOBIN=$GITHUB_WORKSPACE/.goreleaser/bin go install github.com/goreleaser/goreleaser/v2@latest
-
-      - name: Prepare goreleaser config and run
+      - name: Install and publish release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p $GITHUB_WORKSPACE/.goreleaser/bin
+          GOBIN=$GITHUB_WORKSPACE/.goreleaser/bin go install github.com/goreleaser/goreleaser/v2@latest
           export PATH=$GITHUB_WORKSPACE/.goreleaser/bin:$PATH
           set -eux
           MODE="${{ github.event.inputs.mode || 'snapshot' }}"
@@ -232,12 +245,12 @@ jobs:
 
           case "$MODE" in
             release-test)
-              echo "Running release-test: build artifacts but do not publish"
-              goreleaser release --clean --skip-publish --config $CFG
+              echo "Running release-test: publish artifacts but do not update release"
+              goreleaser publish --skip-announce --config $CFG
               ;;
             release)
               echo "Running full release (publish)"
-              goreleaser release --clean --config $CFG
+              goreleaser publish --config $CFG
               ;;
             alpha)
               echo "Running alpha release (draft + prerelease)"
@@ -247,7 +260,7 @@ jobs:
               # Force draft: true and prerelease: true under 'release:' section
               perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: true\n  prerelease: true\n/ if $.==1' $TMPCFG > $TMPCFG.tmp || true
               mv $TMPCFG.tmp $TMPCFG || true
-              goreleaser release --clean --config $TMPCFG
+              goreleaser publish --config $TMPCFG
               rm -f $TMPCFG
               ;;
             beta)
@@ -256,12 +269,11 @@ jobs:
               awk ' { print } ' $CFG > $TMPCFG
               perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: false\n  prerelease: true\n/ if $.==1' $TMPCFG > $TMPCFG.tmp || true
               mv $TMPCFG.tmp $TMPCFG || true
-              goreleaser release --clean --config $TMPCFG
+              goreleaser publish --config $TMPCFG
               rm -f $TMPCFG
               ;;
             *)
-              echo "Default: running snapshot"
-              goreleaser release --snapshot --clean --config $CFG
+              echo "Default: running snapshot (no publish)"
               ;;
           esac
 

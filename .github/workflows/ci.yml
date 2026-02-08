@@ -176,7 +176,7 @@ jobs:
 
   release_control:
     name: Release Control
-    needs: prepare-ui
+    needs: [prepare-ui, build-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     env:
@@ -208,9 +208,9 @@ jobs:
 
       - name: Prepare goreleaser config and run
         env:
-          PATH: ${{ env.PATH }}:$GITHUB_WORKSPACE/.goreleaser/bin
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          export PATH=$GITHUB_WORKSPACE/.goreleaser/bin:$PATH
           set -eux
           MODE="${{ github.event.inputs.mode || 'snapshot' }}"
           echo "Selected mode: $MODE"

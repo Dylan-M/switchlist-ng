@@ -249,23 +249,32 @@ jobs:
 
           # Extract tag name for release creation
           TAG_NAME="${GITHUB_REF#refs/tags/}"
+          
+          # Find all release files (binaries, archives, checksums, etc.)
+          # Exclude directories and metadata files
+          RELEASE_FILES=()
+          for file in dist/*; do
+            if [ -f "$file" ]; then
+              RELEASE_FILES+=("$file")
+            fi
+          done
 
           case "$MODE" in
             release-test)
               echo "Running release-test: create draft release"
-              gh release create "$TAG_NAME" --draft --title "$TAG_NAME" dist/*
+              gh release create "$TAG_NAME" --draft --title "$TAG_NAME" "${RELEASE_FILES[@]}"
               ;;
             release)
               echo "Running full release"
-              gh release create "$TAG_NAME" --title "$TAG_NAME" dist/*
+              gh release create "$TAG_NAME" --title "$TAG_NAME" "${RELEASE_FILES[@]}"
               ;;
             alpha)
               echo "Running alpha release (draft + prerelease)"
-              gh release create "$TAG_NAME" --draft --prerelease --title "$TAG_NAME (Alpha)" dist/*
+              gh release create "$TAG_NAME" --draft --prerelease --title "$TAG_NAME (Alpha)" "${RELEASE_FILES[@]}"
               ;;
             beta)
               echo "Running beta release (prerelease)"
-              gh release create "$TAG_NAME" --prerelease --title "$TAG_NAME (Beta)" dist/*
+              gh release create "$TAG_NAME" --prerelease --title "$TAG_NAME (Beta)" "${RELEASE_FILES[@]}"
               ;;
             *)
               echo "Default: running snapshot (no publish)"

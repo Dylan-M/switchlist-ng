@@ -15,11 +15,12 @@
 # Go workspace file
 /go.work
 
-# Go build cache
+# Build output
 /build/
 /bin/
 .cache/
 .config/
+.goreleaser/
 
 # IDE/editor files
 .idea/

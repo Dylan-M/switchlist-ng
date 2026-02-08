@@ -213,45 +213,45 @@ jobs:
         run: |
           set -eux
           MODE="${{ github.event.inputs.mode || 'snapshot' }}"
-          echo "Selected mode: $$MODE"
+          echo "Selected mode: $MODE"
 
           # Default config path
           CFG=.goreleaser.yaml
 
-          case "$$MODE" in
+          case "$MODE" in
             release-test)
               echo "Running release-test: build artifacts but do not publish"
-              goreleaser release --clean --skip-publish --config $$CFG
+              goreleaser release --clean --skip-publish --config $CFG
               ;;
             release)
               echo "Running full release (publish)"
-              goreleaser release --clean --config $$CFG
+              goreleaser release --clean --config $CFG
               ;;
             alpha)
               echo "Running alpha release (draft + prerelease)"
-              TMPCFG=$$(mktemp .goreleaser.alpha.XXXX.yaml)
+              TMPCFG=$(mktemp .goreleaser.alpha.XXXX.yaml)
               # Set prerelease and draft flags in a temp config
-              awk ' { print } ' $$CFG > $$TMPCFG
+              awk ' { print } ' $CFG > $TMPCFG
               # Force draft: true and prerelease: true under 'release:' section
-              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: true\n  prerelease: true\n/ if $.==1' $$TMPCFG > $$TMPCFG.tmp || true
-              mv $$TMPCFG.tmp $$TMPCFG || true
-              goreleaser release --clean --config $$TMPCFG
-              rm -f $$TMPCFG
+              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: true\n  prerelease: true\n/ if $.==1' $TMPCFG > $TMPCFG.tmp || true
+              mv $TMPCFG.tmp $TMPCFG || true
+              goreleaser release --clean --config $TMPCFG
+              rm -f $TMPCFG
               ;;
             beta)
               echo "Running beta release (prerelease=true, draft=false)"
-              TMPCFG=$$(mktemp .goreleaser.beta.XXXX.yaml)
-              awk ' { print } ' $$CFG > $$TMPCFG
-              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: false\n  prerelease: true\n/ if $.==1' $$TMPCFG > $$TMPCFG.tmp || true
-              mv $$TMPCFG.tmp $$TMPCFG || true
-              goreleaser release --clean --config $$TMPCFG
-              rm -f $$TMPCFG
+              TMPCFG=$(mktemp .goreleaser.beta.XXXX.yaml)
+              awk ' { print } ' $CFG > $TMPCFG
+              perl -0777 -pe 's/release:\n/RELEASE_BLOCK/; s/RELEASE_BLOCK/release:\n  draft: false\n  prerelease: true\n/ if $.==1' $TMPCFG > $TMPCFG.tmp || true
+              mv $TMPCFG.tmp $TMPCFG || true
+              goreleaser release --clean --config $TMPCFG
+              rm -f $TMPCFG
               ;;
             *)
               echo "Default: running snapshot"
-              goreleaser release --snapshot --clean --config $$CFG
+              goreleaser release --snapshot --clean --config $CFG
               ;;
-            esac
+          esac
 
   smoke:
     name: Smoke tests (local packaging)

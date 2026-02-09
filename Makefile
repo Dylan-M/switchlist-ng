@@ -108,7 +108,7 @@ tests: install-deps
 	@echo "3. HTTP API and UI tests..."
 	$(GO) test -v .
 	@echo "4. React frontend tests..."
-	cd ui && npm install && npm run test 2>/dev/null || echo "React tests skipped (dev environment only)"
+	cd ui && npm install && npx vitest run 2>/dev/null || echo "React tests skipped (dev environment only)"
 	@echo "All tests complete!"
 
 # Legacy test targets for backward compatibility

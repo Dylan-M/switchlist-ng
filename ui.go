@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 	"github.com/Dylan-M/switchlist-ng/internal/logger"
+	"github.com/Dylan-M/switchlist-ng/internal/models"
 	"github.com/Dylan-M/switchlist-ng/internal/services"
 )
 
@@ -49,16 +50,29 @@ func startFyneUI() {
 	// buttons to open Web UI / API
 	webHref, _ := url.Parse(webURL)
 	apiHref, _ := url.Parse(apiURL)
+
+	// Check if flags are enabled via CLI
+	// Note: webui flag implies api flag (set in main.go), so check both
+	webUIEnabled := flag.Lookup("webui") != nil && flag.Lookup("webui").Value.String() == "true"
+	apiEnabled := flag.Lookup("api") != nil && flag.Lookup("api").Value.String() == "true"
+
 	webBtn := widget.NewButton("Open Web UI", func() {
 		if err := fyneApp.OpenURL(webHref); err != nil {
 			dialog.ShowError(fmt.Errorf("failed to open web UI: %w", err), w)
 		}
 	})
+	if !webUIEnabled {
+		webBtn.Disable()
+	}
+
 	apiBtn := widget.NewButton("Open API Base", func() {
 		if err := fyneApp.OpenURL(apiHref); err != nil {
 			dialog.ShowError(fmt.Errorf("failed to open API base: %w", err), w)
 		}
 	})
+	if !apiEnabled {
+		apiBtn.Disable()
+	}
 
 	checkHealthBtn := widget.NewButton("Check Backend", func() {
 		// Use the layout service to check DB/backend connectivity
@@ -80,30 +94,212 @@ func startFyneUI() {
 		contentArea.Refresh()
 	}
 
-	// Build section content panels
-	layoutsPanel := container.NewVBox(
-		widget.NewLabelWithStyle("Layouts", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewButton("New Layout", func() { openCreateLayoutDialog(w) }),
-		widget.NewButton("Import Layout", func() { openImportLayoutDialog(w) }),
-	)
+	// Helper functions to dynamically build panels with data from DB
+	buildLayoutsPanel := func() fyne.CanvasObject {
+		svc := services.NewLayoutService()
+		layouts, err := svc.GetAllLayouts()
+		if err != nil {
+			return container.NewVBox(
+				widget.NewLabelWithStyle("Layouts", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+				widget.NewLabel("Error loading layouts"),
+				widget.NewButton("New Layout", func() { openCreateLayoutDialog(w) }),
+				widget.NewButton("Import Layout", func() { openImportLayoutDialog(w) }),
+			)
+		}
 
-	trainsPanel := container.NewVBox(
-		widget.NewLabelWithStyle("Trains", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewButton("New Train", func() { openNewTrainDialog(w) }),
-		widget.NewButton("Assign Cars", func() { openAssignCarsDialog(w) }),
-	)
+		items := []fyne.CanvasObject{
+			widget.NewLabelWithStyle("Layouts", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		}
 
-	carsPanel := container.NewVBox(
-		widget.NewLabelWithStyle("Rolling Stock", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewButton("Add Car", func() { openAddCarDialog(w) }),
-		widget.NewButton("View Cars", func() { openViewEntities(w, "/api/cars", "Cars") }),
-	)
+		if len(layouts) == 0 {
+			items = append(items, widget.NewLabel("No layouts yet"))
+		} else {
+			for _, layout := range layouts {
+				layoutCopy := layout // capture for closure
+				items = append(items,
+					container.NewHBox(
+						widget.NewLabel(layoutCopy.Name),
+						widget.NewButton("Select", func() {
+							dialog.ShowInformation("Layout", layoutCopy.Name, w)
+						}),
+					),
+				)
+			}
+		}
 
-	industriesPanel := container.NewVBox(
-		widget.NewLabelWithStyle("Industries", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewButton("Add Industry", func() { openAddIndustryDialog(w) }),
-		widget.NewButton("View Industries", func() { openViewEntities(w, "/api/industries", "Industries") }),
-	)
+		items = append(items,
+			widget.NewSeparator(),
+			widget.NewButton("New Layout", func() { openCreateLayoutDialog(w) }),
+			widget.NewButton("Import Layout", func() { openImportLayoutDialog(w) }),
+		)
+
+		return container.NewVBox(items...)
+	}
+
+	buildTrainsPanel := func() fyne.CanvasObject {
+		layoutSvc := services.NewLayoutService()
+		layouts, err := layoutSvc.GetAllLayouts()
+		if err != nil {
+			return container.NewVBox(
+				widget.NewLabelWithStyle("Trains", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+				widget.NewLabel("Error loading trains"),
+				widget.NewButton("New Train", func() { openNewTrainDialog(w) }),
+				widget.NewButton("Assign Cars", func() { openAssignCarsDialog(w) }),
+			)
+		}
+
+		items := []fyne.CanvasObject{
+			widget.NewLabelWithStyle("Trains", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		}
+
+		if len(layouts) == 0 {
+			items = append(items, widget.NewLabel("No layouts yet - create a layout first"))
+		} else {
+			allTrains := []*models.Train{}
+			trainSvc := services.NewTrainService()
+			for _, layout := range layouts {
+				trains, err := trainSvc.GetTrains(layout.ID)
+				if err != nil {
+					continue
+				}
+				allTrains = append(allTrains, trains...)
+			}
+
+			if len(allTrains) == 0 {
+				items = append(items, widget.NewLabel("No trains yet"))
+			} else {
+				for _, train := range allTrains {
+					trainCopy := train // capture for closure
+					items = append(items,
+						container.NewHBox(
+							widget.NewLabel(trainCopy.Name),
+							widget.NewButton("Select", func() {
+								dialog.ShowInformation("Train", trainCopy.Name, w)
+							}),
+						),
+					)
+				}
+			}
+		}
+
+		items = append(items,
+			widget.NewSeparator(),
+			widget.NewButton("New Train", func() { openNewTrainDialog(w) }),
+			widget.NewButton("Assign Cars", func() { openAssignCarsDialog(w) }),
+		)
+
+		return container.NewVBox(items...)
+	}
+
+	buildCarsPanel := func() fyne.CanvasObject {
+		layoutSvc := services.NewLayoutService()
+		layouts, err := layoutSvc.GetAllLayouts()
+		if err != nil {
+			return container.NewVBox(
+				widget.NewLabelWithStyle("Rolling Stock", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+				widget.NewLabel("Error loading cars"),
+				widget.NewButton("Add Car", func() { openAddCarDialog(w) }),
+				widget.NewButton("View Cars", func() { openViewEntities(w, "/api/cars", "Cars") }),
+			)
+		}
+
+		items := []fyne.CanvasObject{
+			widget.NewLabelWithStyle("Rolling Stock", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		}
+
+		if len(layouts) == 0 {
+			items = append(items, widget.NewLabel("No layouts yet - create a layout first"))
+		} else {
+			allCars := []*models.Car{}
+			carSvc := services.NewCarService()
+			for _, layout := range layouts {
+				cars, err := carSvc.GetCars(layout.ID)
+				if err != nil {
+					continue
+				}
+				allCars = append(allCars, cars...)
+			}
+
+			if len(allCars) == 0 {
+				items = append(items, widget.NewLabel("No cars yet"))
+			} else {
+				for _, car := range allCars {
+					carCopy := car // capture for closure
+					items = append(items,
+						container.NewHBox(
+							widget.NewLabel(carCopy.Number),
+							widget.NewButton("Select", func() {
+								dialog.ShowInformation("Car", carCopy.Number, w)
+							}),
+						),
+					)
+				}
+			}
+		}
+
+		items = append(items,
+			widget.NewSeparator(),
+			widget.NewButton("Add Car", func() { openAddCarDialog(w) }),
+			widget.NewButton("View Cars", func() { openViewEntities(w, "/api/cars", "Cars") }),
+		)
+
+		return container.NewVBox(items...)
+	}
+
+	buildIndustriesPanel := func() fyne.CanvasObject {
+		layoutSvc := services.NewLayoutService()
+		layouts, err := layoutSvc.GetAllLayouts()
+		if err != nil {
+			return container.NewVBox(
+				widget.NewLabelWithStyle("Industries", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+				widget.NewLabel("Error loading industries"),
+				widget.NewButton("Add Industry", func() { openAddIndustryDialog(w) }),
+				widget.NewButton("View Industries", func() { openViewEntities(w, "/api/industries", "Industries") }),
+			)
+		}
+
+		items := []fyne.CanvasObject{
+			widget.NewLabelWithStyle("Industries", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		}
+
+		if len(layouts) == 0 {
+			items = append(items, widget.NewLabel("No layouts yet - create a layout first"))
+		} else {
+			allIndustries := []*models.Industry{}
+			industrySvc := services.NewIndustryService()
+			for _, layout := range layouts {
+				industries, err := industrySvc.GetIndustries(layout.ID)
+				if err != nil {
+					continue
+				}
+				allIndustries = append(allIndustries, industries...)
+			}
+
+			if len(allIndustries) == 0 {
+				items = append(items, widget.NewLabel("No industries yet"))
+			} else {
+				for _, industry := range allIndustries {
+					industryCopy := industry // capture for closure
+					items = append(items,
+						container.NewHBox(
+							widget.NewLabel(industryCopy.Name),
+							widget.NewButton("Select", func() {
+								dialog.ShowInformation("Industry", industryCopy.Name, w)
+							}),
+						),
+					)
+				}
+			}
+		}
+
+		items = append(items,
+			widget.NewSeparator(),
+			widget.NewButton("Add Industry", func() { openAddIndustryDialog(w) }),
+			widget.NewButton("View Industries", func() { openViewEntities(w, "/api/industries", "Industries") }),
+		)
+
+		return container.NewVBox(items...)
+	}
 
 	// Default content shown at start
 	setContent(container.NewVBox(widget.NewLabel("Welcome to SwitchList-NG")))
@@ -112,12 +308,26 @@ func startFyneUI() {
 	sidebar := container.NewVBox(
 		widget.NewLabelWithStyle("SwitchList-NG", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		widget.NewSeparator(),
-		widget.NewButton("Layouts", func() { setContent(layoutsPanel) }),
-		widget.NewButton("Trains", func() { setContent(trainsPanel) }),
-		widget.NewButton("Cars", func() { setContent(carsPanel) }),
-		widget.NewButton("Industries", func() { setContent(industriesPanel) }),
+		widget.NewButton("Layouts", func() { setContent(buildLayoutsPanel()) }),
+		widget.NewButton("Trains", func() { setContent(buildTrainsPanel()) }),
+		widget.NewButton("Cars", func() { setContent(buildCarsPanel()) }),
+		widget.NewButton("Industries", func() { setContent(buildIndustriesPanel()) }),
 		widget.NewSeparator(),
-		container.NewHBox(webBtn, widget.NewLabel(" "), apiBtn),
+		container.NewVBox(
+			container.NewHBox(webBtn, widget.NewLabel(" "), apiBtn),
+			widget.NewLabelWithStyle(
+				func() string {
+					if !webUIEnabled && !apiEnabled {
+						return "💡 Enable Web UI/API with: switchlist-ng --webui\n💡 Enable API only with: switchlist-ng --api"
+					} else if !webUIEnabled && apiEnabled {
+						return "💡 Enable Web UI with: switchlist-ng --webui"
+					}
+					return ""
+				}(),
+				fyne.TextAlignLeading,
+				fyne.TextStyle{},
+			),
+		),
 		widget.NewLabel(" "),
 		checkHealthBtn,
 	)
@@ -161,11 +371,13 @@ func openCreateLayoutDialog(parent fyne.Window) {
 			defer pd.Hide()
 			svc := services.NewLayoutService()
 			_, err := svc.CreateLayout(name.Text)
-			if err != nil {
-				dialog.ShowError(err, parent)
-				return
-			}
-			dialog.ShowInformation("Created", "Layout created.", parent)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(err, parent)
+					return
+				}
+				dialog.ShowInformation("Created", "Layout created.", parent)
+			})
 		}()
 	}, parent)
 }
@@ -208,11 +420,13 @@ func openImportLayoutDialog(parent fyne.Window) {
 			go func() {
 				defer pd.Hide()
 				res := im.ImportLayout(exp, opts)
-				if !res.Success {
-					dialog.ShowError(fmt.Errorf("import errors: %v", res.Errors), parent)
-					return
-				}
-				dialog.ShowInformation("Import", fmt.Sprintf("Imported: trains=%d cars=%d industries=%d", res.TrainsImported, res.CarsImported, res.IndustriesImported), parent)
+				fyne.Do(func() {
+					if !res.Success {
+						dialog.ShowError(fmt.Errorf("import errors: %v", res.Errors), parent)
+						return
+					}
+					dialog.ShowInformation("Import", fmt.Sprintf("Imported: trains=%d cars=%d industries=%d", res.TrainsImported, res.CarsImported, res.IndustriesImported), parent)
+				})
 			}()
 		}, parent)
 	}, parent)
@@ -243,11 +457,13 @@ func openNewTrainDialog(parent fyne.Window) {
 				layout = layoutID.Text
 			}
 			_, err := svc.CreateTrain(layout, name.Text)
-			if err != nil {
-				dialog.ShowError(err, parent)
-				return
-			}
-			dialog.ShowInformation("Created", "Train created.", parent)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(err, parent)
+					return
+				}
+				dialog.ShowInformation("Created", "Train created.", parent)
+			})
 		}()
 	}, parent)
 }
@@ -272,11 +488,13 @@ func openAssignCarsDialog(parent fyne.Window) {
 			defer pd.Hide()
 			svc := services.NewAssignmentService()
 			res, err := svc.AssignCarsToTrains(layoutEntry.Text, respect.Checked, assignDoors.Checked)
-			if err != nil {
-				dialog.ShowError(err, parent)
-				return
-			}
-			dialog.ShowInformation("Assigned", fmt.Sprintf("assigned=%v, errors=%v", res["assigned_cars"], res["errors"]), parent)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(err, parent)
+					return
+				}
+				dialog.ShowInformation("Assigned", fmt.Sprintf("assigned=%v, errors=%v", res["assigned_cars"], res["errors"]), parent)
+			})
 		}()
 	}, parent)
 }
@@ -314,11 +532,13 @@ func openAddCarDialog(parent fyne.Window) {
 				defer pd.Hide()
 				svc := services.NewCarService()
 				_, err := svc.CreateCar(layoutEntry.Text, number.Text, ctype.Text, owner.Text, "", "")
-				if err != nil {
-					dialog.ShowError(err, parent)
-					return
-				}
-				dialog.ShowInformation("Created", "Car created.", parent)
+				fyne.Do(func() {
+					if err != nil {
+						dialog.ShowError(err, parent)
+						return
+					}
+					dialog.ShowInformation("Created", "Car created.", parent)
+				})
 			}()
 		}, parent)
 	}, parent)
@@ -402,11 +622,13 @@ func openAddIndustryDialog(parent fyne.Window) {
 			defer pd.Hide()
 			svc := services.NewIndustryService()
 			_, err := svc.CreateIndustry(layoutEntry.Text, name.Text, abbr.Text)
-			if err != nil {
-				dialog.ShowError(err, parent)
-				return
-			}
-			dialog.ShowInformation("Created", "Industry created.", parent)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(err, parent)
+					return
+				}
+				dialog.ShowInformation("Created", "Industry created.", parent)
+			})
 		}()
 	}, parent)
 }

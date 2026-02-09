@@ -147,7 +147,7 @@ func startFyneUI() {
 			return container.NewVBox(
 				widget.NewLabelWithStyle("Trains", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 				widget.NewLabel("Error loading trains"),
-				widget.NewButton("New Train", func() { openNewTrainDialog(w) }),
+				widget.NewButton("New Train", func() { openNewTrainDialog(w, currentLayout) }),
 				widget.NewButton("Assign Cars", func() { openAssignCarsDialog(w) }),
 			)
 		}
@@ -193,7 +193,7 @@ func startFyneUI() {
 
 		items = append(items,
 			widget.NewSeparator(),
-			widget.NewButton("New Train", func() { openNewTrainDialog(w) }),
+			widget.NewButton("New Train", func() { openNewTrainDialog(w, currentLayout) }),
 			widget.NewButton("Assign Cars", func() { openAssignCarsDialog(w) }),
 		)
 
@@ -207,7 +207,7 @@ func startFyneUI() {
 			return container.NewVBox(
 				widget.NewLabelWithStyle("Rolling Stock", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 				widget.NewLabel("Error loading cars"),
-				widget.NewButton("Add Car", func() { openAddCarDialog(w) }),
+				widget.NewButton("Add Car", func() { openAddCarDialog(w, currentLayout) }),
 				widget.NewButton("View Cars", func() { openViewEntities(w, "/api/cars", "Cars") }),
 			)
 		}
@@ -253,7 +253,7 @@ func startFyneUI() {
 
 		items = append(items,
 			widget.NewSeparator(),
-			widget.NewButton("Add Car", func() { openAddCarDialog(w) }),
+			widget.NewButton("Add Car", func() { openAddCarDialog(w, currentLayout) }),
 			widget.NewButton("View Cars", func() { openViewEntities(w, "/api/cars", "Cars") }),
 		)
 
@@ -267,7 +267,7 @@ func startFyneUI() {
 			return container.NewVBox(
 				widget.NewLabelWithStyle("Industries", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 				widget.NewLabel("Error loading industries"),
-				widget.NewButton("Add Industry", func() { openAddIndustryDialog(w) }),
+				widget.NewButton("Add Industry", func() { openAddIndustryDialog(w, currentLayout) }),
 				widget.NewButton("View Industries", func() { openViewEntities(w, "/api/industries", "Industries") }),
 			)
 		}
@@ -313,7 +313,7 @@ func startFyneUI() {
 
 		items = append(items,
 			widget.NewSeparator(),
-			widget.NewButton("Add Industry", func() { openAddIndustryDialog(w) }),
+			widget.NewButton("Add Industry", func() { openAddIndustryDialog(w, currentLayout) }),
 			widget.NewButton("View Industries", func() { openViewEntities(w, "/api/industries", "Industries") }),
 		)
 
@@ -452,12 +452,18 @@ func openImportLayoutDialog(parent fyne.Window) {
 	fd.Show()
 }
 
-func openNewTrainDialog(parent fyne.Window) {
+func openNewTrainDialog(parent fyne.Window, currentLayout *models.Layout) {
+	if currentLayout == nil {
+		dialog.ShowError(fmt.Errorf("please select a layout first"), parent)
+		return
+	}
 	name := widget.NewEntry()
 	name.SetPlaceHolder("Train name")
-	layoutID := widget.NewEntry()
-	layoutID.SetPlaceHolder("Layout ID (optional)")
-	content := container.NewVBox(widget.NewLabel("New Train"), name, layoutID)
+	content := container.NewVBox(
+		widget.NewLabel(fmt.Sprintf("Adding to: %s", currentLayout.Name)),
+		widget.NewLabel("Train name:"),
+		name,
+	)
 	dialog.ShowCustomConfirm("New Train", "Create", "Cancel", content, func(ok bool) {
 		if !ok {
 			return
@@ -471,11 +477,7 @@ func openNewTrainDialog(parent fyne.Window) {
 		go func() {
 			defer pd.Hide()
 			svc := services.NewTrainService()
-			var layout string
-			if layoutID.Text != "" {
-				layout = layoutID.Text
-			}
-			_, err := svc.CreateTrain(layout, name.Text)
+			_, err := svc.CreateTrain(currentLayout.ID, name.Text)
 			fyne.Do(func() {
 				if err != nil {
 					dialog.ShowError(err, parent)
@@ -518,14 +520,26 @@ func openAssignCarsDialog(parent fyne.Window) {
 	}, parent)
 }
 
-func openAddCarDialog(parent fyne.Window) {
+func openAddCarDialog(parent fyne.Window, currentLayout *models.Layout) {
+	if currentLayout == nil {
+		dialog.ShowError(fmt.Errorf("please select a layout first"), parent)
+		return
+	}
 	number := widget.NewEntry()
 	number.SetPlaceHolder("Road number")
 	ctype := widget.NewEntry()
 	ctype.SetPlaceHolder("Car type")
 	owner := widget.NewEntry()
 	owner.SetPlaceHolder("Owner")
-	content := container.NewVBox(widget.NewLabel("Add Car"), number, ctype, owner)
+	content := container.NewVBox(
+		widget.NewLabel(fmt.Sprintf("Adding to: %s", currentLayout.Name)),
+		widget.NewLabel("Road number:"),
+		number,
+		widget.NewLabel("Car type:"),
+		ctype,
+		widget.NewLabel("Owner:"),
+		owner,
+	)
 	dialog.ShowCustomConfirm("Add Car", "Create", "Cancel", content, func(ok bool) {
 		if !ok {
 			return
@@ -534,32 +548,20 @@ func openAddCarDialog(parent fyne.Window) {
 			dialog.ShowError(fmt.Errorf("car number required"), parent)
 			return
 		}
-		layoutEntry := widget.NewEntry()
-		layoutEntry.SetPlaceHolder("Layout ID (required)")
-		contentWithLayout := container.NewVBox(widget.NewLabel("Add Car"), layoutEntry, number, ctype, owner)
-		dialog.ShowCustomConfirm("Add Car", "Create", "Cancel", contentWithLayout, func(ok bool) {
-			if !ok {
-				return
-			}
-			if layoutEntry.Text == "" {
-				dialog.ShowError(fmt.Errorf("layout id required"), parent)
-				return
-			}
-			pd := dialog.NewProgressInfinite("Creating", "Creating car...", parent)
-			pd.Show()
-			go func() {
-				defer pd.Hide()
-				svc := services.NewCarService()
-				_, err := svc.CreateCar(layoutEntry.Text, number.Text, ctype.Text, owner.Text, "", "")
-				fyne.Do(func() {
-					if err != nil {
-						dialog.ShowError(err, parent)
-						return
-					}
-					dialog.ShowInformation("Created", "Car created.", parent)
-				})
-			}()
-		}, parent)
+		pd := dialog.NewProgressInfinite("Creating", "Creating car...", parent)
+		pd.Show()
+		go func() {
+			defer pd.Hide()
+			svc := services.NewCarService()
+			_, err := svc.CreateCar(currentLayout.ID, number.Text, ctype.Text, owner.Text, "", "")
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(err, parent)
+					return
+				}
+				dialog.ShowInformation("Created", "Car created.", parent)
+			})
+		}()
 	}, parent)
 }
 
@@ -617,22 +619,28 @@ func openViewEntities(parent fyne.Window, path string, title string) {
 // storageExtensionFilter returns a simple FileFilter allowing provided extensions
 // no-op: filter omitted to avoid API mismatch across Fyne versions
 
-func openAddIndustryDialog(parent fyne.Window) {
+func openAddIndustryDialog(parent fyne.Window, currentLayout *models.Layout) {
+	if currentLayout == nil {
+		dialog.ShowError(fmt.Errorf("please select a layout first"), parent)
+		return
+	}
 	name := widget.NewEntry()
 	name.SetPlaceHolder("Industry name")
-	place := widget.NewEntry()
-	place.SetPlaceHolder("Place/Station")
-	layoutEntry := widget.NewEntry()
-	layoutEntry.SetPlaceHolder("Layout ID (required)")
 	abbr := widget.NewEntry()
 	abbr.SetPlaceHolder("Abbreviation (optional)")
-	content := container.NewVBox(widget.NewLabel("Add Industry"), layoutEntry, name, abbr)
+	content := container.NewVBox(
+		widget.NewLabel(fmt.Sprintf("Adding to: %s", currentLayout.Name)),
+		widget.NewLabel("Industry name:"),
+		name,
+		widget.NewLabel("Abbreviation:"),
+		abbr,
+	)
 	dialog.ShowCustomConfirm("Add Industry", "Create", "Cancel", content, func(ok bool) {
 		if !ok {
 			return
 		}
-		if name.Text == "" || layoutEntry.Text == "" {
-			dialog.ShowError(fmt.Errorf("industry name and layout id required"), parent)
+		if name.Text == "" {
+			dialog.ShowError(fmt.Errorf("industry name required"), parent)
 			return
 		}
 		pd := dialog.NewProgressInfinite("Creating", "Creating industry...", parent)
@@ -640,7 +648,7 @@ func openAddIndustryDialog(parent fyne.Window) {
 		go func() {
 			defer pd.Hide()
 			svc := services.NewIndustryService()
-			_, err := svc.CreateIndustry(layoutEntry.Text, name.Text, abbr.Text)
+			_, err := svc.CreateIndustry(currentLayout.ID, name.Text, abbr.Text)
 			fyne.Do(func() {
 				if err != nil {
 					dialog.ShowError(err, parent)

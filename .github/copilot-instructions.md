@@ -43,6 +43,7 @@ SwitchList-NG is a train layout management and operations application built with
 - Avoid committing generated files and build artifacts
 - Code style: run `gofmt` for Go files and `eslint --fix` for TypeScript/React files before staging
 - Testing: run `make test` and verify all tests pass before committing any code changes
+- Push with: `git push` (without specifying branch name; git config handles remote tracking)
 
 ## Before Generating Code
 - Check existing patterns in the codebase for consistency

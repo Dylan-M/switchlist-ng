@@ -88,6 +88,9 @@ func startFyneUI() {
 	// Create a left sidebar + main content area to mirror the original Mac app layout
 	contentArea := container.NewMax() // placeholder that will be swapped
 
+	// Track currently selected layout
+	var currentLayout *models.Layout
+
 	// Helper to set the content area
 	setContent := func(c fyne.CanvasObject) {
 		contentArea.Objects = []fyne.CanvasObject{c}
@@ -120,6 +123,7 @@ func startFyneUI() {
 					container.NewHBox(
 						widget.NewLabel(layoutCopy.Name),
 						widget.NewButton("Select", func() {
+							currentLayout = layoutCopy
 							dialog.ShowInformation("Layout", layoutCopy.Name, w)
 						}),
 					),
@@ -148,8 +152,13 @@ func startFyneUI() {
 			)
 		}
 
+		headerText := "Trains"
+		if currentLayout != nil {
+			headerText = fmt.Sprintf("Trains - Layout: %s", currentLayout.Name)
+		}
+
 		items := []fyne.CanvasObject{
-			widget.NewLabelWithStyle("Trains", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+			widget.NewLabelWithStyle(headerText, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		}
 
 		if len(layouts) == 0 {
@@ -203,8 +212,13 @@ func startFyneUI() {
 			)
 		}
 
+		headerText := "Rolling Stock"
+		if currentLayout != nil {
+			headerText = fmt.Sprintf("Rolling Stock - Layout: %s", currentLayout.Name)
+		}
+
 		items := []fyne.CanvasObject{
-			widget.NewLabelWithStyle("Rolling Stock", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+			widget.NewLabelWithStyle(headerText, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		}
 
 		if len(layouts) == 0 {
@@ -258,8 +272,13 @@ func startFyneUI() {
 			)
 		}
 
+		headerText := "Industries"
+		if currentLayout != nil {
+			headerText = fmt.Sprintf("Industries - Layout: %s", currentLayout.Name)
+		}
+
 		items := []fyne.CanvasObject{
-			widget.NewLabelWithStyle("Industries", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+			widget.NewLabelWithStyle(headerText, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		}
 
 		if len(layouts) == 0 {
